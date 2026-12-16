@@ -7,7 +7,9 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.shuttermind.const import DOMAIN
+from custom_components.shuttermind.const import DOMAIN, VOR_VEROEFFENTLICHUNG
+from custom_components.shuttermind.logic.ansicht import ist_beta
+from custom_components.shuttermind.verwaltung import VERSION
 
 BUERO = {
     "name": "Büro OG",
@@ -288,10 +290,10 @@ async def test_helligkeitsverlauf_vergangener_tag(hass, hass_ws_client, zentrale
 async def test_info_meldet_die_ansicht(hass, hass_ws_client, zentrale):
     client = await hass_ws_client(hass)
     a = (await _befehl(client, "info"))["result"]["ansicht"]
-    assert a == {"beta": False, "experte": False, "experimentell_gewaehlt": False, "experimentell": False}
-    # alte „Entwicklerfunktionen“ (bis 0.66) hätten beides eingeschaltet
+    assert a == {"beta": ist_beta(VERSION, VOR_VEROEFFENTLICHUNG), "experte": False, "experimentell_gewaehlt": False, "experimentell": False}
+    # alte „Entwicklerfunktionen“ (bis 0.66) schalten beides ein, wirksam nur in der Beta
     hass.config_entries.async_update_entry(zentrale, options={**zentrale.options, "entwicklerfunktionen": True})
-    assert (await _befehl(client, "info"))["result"]["ansicht"]["experimentell"] is False
+    assert (await _befehl(client, "info"))["result"]["ansicht"]["experimentell"] is ist_beta(VERSION, VOR_VEROEFFENTLICHUNG)
     hass.config_entries.async_update_entry(
         zentrale, options={**zentrale.options, "expertenmodus": True, "experimentell": False}
     )

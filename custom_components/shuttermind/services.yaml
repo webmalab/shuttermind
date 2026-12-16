@@ -30,8 +30,6 @@ move:
   target:
     entity:
       integration: shuttermind
-    device:
-      integration: shuttermind
   fields:
     position:
       required: true
@@ -65,8 +63,6 @@ pause:
   target:
     entity:
       integration: shuttermind
-    device:
-      integration: shuttermind
   fields:
     duration:
       selector:
@@ -82,8 +78,6 @@ pause:
 resume:
   target:
     entity:
-      integration: shuttermind
-    device:
       integration: shuttermind
 set_mode_temporarily:
   target:
