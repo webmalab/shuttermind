@@ -1,0 +1,112 @@
+[
+ [
+  "markise",
+  "The roller shutter closes and stays closed.",
+  "The awning retracts and stays retracted."
+ ],
+ [
+  "markise",
+  "A roller shutter opens fully.",
+  "An awning extends fully."
+ ],
+ [
+  "markise",
+  "0 % = closed, 100 % = open.",
+  "0 % = retracted, 100 % = extended."
+ ],
+ [
+  "markise",
+  "Open roller shutter",
+  "Extend awning"
+ ],
+ [
+  "markise",
+  "0 = keep open.",
+  "0 = keep extended."
+ ],
+ [
+  "markise",
+  "Position open",
+  "Position extended"
+ ],
+ [
+  "markise",
+  "Shuttermind – Roller shutter / Awning",
+  "Shuttermind – Roller shutter / Awning"
+ ],
+ [
+  "markise",
+  "A click on the name opens its diagnostics.",
+  "A click on the name opens its diagnostics."
+ ],
+ [
+  "markise",
+  "Close",
+  "Retract"
+ ],
+ [
+  "markise",
+  "The buttons only move fully open or closed.",
+  "The buttons only move fully extended or retracted."
+ ],
+ [
+  "markise",
+  "Movement time up",
+  "Movement time out"
+ ],
+ [
+  "markise",
+  "Wall switch down",
+  "Wall switch retract"
+ ],
+ [
+  "markise",
+  "{pos} % open",
+  "{pos} % extended"
+ ],
+ [
+  "markise",
+  "With the window open the roller shutter closes.",
+  "With the window open the awning retracts."
+ ],
+ [
+  "markise",
+  "The window counts as open as soon as one of the sensors is open.",
+  "The window counts as open as soon as one of the sensors is open."
+ ],
+ [
+  "markise",
+  "An open window does not change that.",
+  "An open window does not change that."
+ ],
+ [
+  "markise",
+  "Window: closed",
+  "Window: closed"
+ ],
+ [
+  "markise",
+  "The drive reported “opening/closing”.",
+  "The drive reported “opening/closing”."
+ ],
+ [
+  "markise",
+  "Heat protection: closed to 100 %",
+  "Heat protection: extended to 100 %"
+ ],
+ [
+  "markise",
+  "cover.roller_shutter closes",
+  "cover.roller_shutter retracts"
+ ],
+ [
+  "jalousie",
+  "The roller shutter closes and stays closed.",
+  "The venetian blind closes and stays closed."
+ ],
+ [
+  "jalousie",
+  "Open roller shutter",
+  "Open venetian blind"
+ ]
+]

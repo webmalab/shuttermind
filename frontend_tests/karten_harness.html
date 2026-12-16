@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Shuttermind Karten – Harness (nur zum Ansehen/Screenshot)</title>
+<style>
+  :root {
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --card-background-color: #1c1c1c; --secondary-background-color: #282828;
+    --primary-color: #03a9f4; --text-primary-color: #fff; --divider-color: rgba(255,255,255,.12);
+    --warning-color: #ffa600; --state-active-color: #fdd835;
+  }
+  html, body { margin: 0; background: #111; color: #e1e1e1; font-family: Roboto, "Segoe UI", sans-serif; }
+  .spalte { max-width: 520px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .breit { max-width: 900px; }
+</style>
+</head>
+<body>
+<script type="module">
+  // Platzhalter für Home-Assistant-Elemente
+  const ICONS = { "mdi:arrow-up": "↑", "mdi:cog-outline": "⚙", "mdi:timer-pause-outline": "⏸", "mdi:sun-thermometer-outline": "☼", "mdi:chevron-down": "▾", "mdi:chevron-up": "▴", "mdi:arrow-down": "↓", "mdi:stop": "■", "mdi:window-shutter": "▤", "mdi:autorenew": "⟳",
+    "mdi:test-tube": "⚗", "mdi:toggle-switch-outline": "◐", "mdi:restore": "↺", "mdi:restore-alert": "⚠", "mdi:power": "⏻", "mdi:window-shutter-cog": "⚙", "mdi:window-shutter-auto": "▦", "mdi:sun-clock": "☀", "mdi:human-male-child": "☺", "mdi:sun-thermometer": "☼", "mdi:sleep": "☾", "mdi:cat": "🐱", "mdi:pine-tree": "🎄", "mdi:air-conditioner": "❄", "mdi:snowflake": "❄", "mdi:white-balance-sunny": "☀" };
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() { this.textContent = ICONS[this.getAttribute("icon")] || "•"; this.style.display = "inline-flex"; }
+  });
+  customElements.define("ha-card", class extends HTMLElement {
+    connectedCallback() { Object.assign(this.style, { display: "block", background: "#1c1c1c", borderRadius: "12px", border: "1px solid rgba(255,255,255,.12)" }); }
+  });
+  await import("../custom_components/shuttermind/frontend/shuttermind-karten.js");
+
+  const params = new URLSearchParams(location.search);
+  const user = { id: "u1", is_admin: params.get("user") !== "kind" };
+  const z = (entityId, state, attributes = {}) => [entityId, { entity_id: entityId, state, attributes }];
+  const raum = (id, name, o = {}) => {
+    const a = (rolle, extra = {}) => ({ shuttermind_rollladen: id, shuttermind_rolle: rolle, ...extra });
+    return [
+      z(`sensor.${id}_status`, o.status || "Geschlossen (Schlummermodus), bleibt zu bis zum Öffnen", a("status", { friendly_name: `${name} Status` })),
+      z(`switch.${id}_automatik`, "on", a("automatik", { friendly_name: `${name} Automatik` })),
+      z(`switch.${id}_testbetrieb`, o.test ? "on" : "off", a("testbetrieb", { friendly_name: `${name} Testbetrieb` })),
+      z(`switch.${id}_modus_zeit`, "on", a("modus_zeit", { shuttermind_modus: "zeit", shuttermind_symbol: "mdi:sun-clock", shuttermind_farbe: "#4caf50", friendly_name: `${name} Sonnenautomatik` })),
+      z(`switch.${id}_modus_schlummer`, "on", a("modus_schlummer", { shuttermind_modus: "schlummer", shuttermind_symbol: "mdi:human-male-child", shuttermind_farbe: "#ff9800", friendly_name: `${name} Kinderautomatik` })),
+      z(`switch.${id}_modus_hitze`, "on", a("modus_hitze", { shuttermind_modus: "hitze", shuttermind_symbol: "mdi:sun-thermometer", shuttermind_farbe: "#e53935", friendly_name: `${name} Hitzeschutz` })),
+      z(`switch.${id}_modus_schlaf`, "on", a("modus_schlaf", { shuttermind_modus: "schlaf", shuttermind_symbol: "mdi:sleep", shuttermind_farbe: "#2f7fe0", friendly_name: `${name} Schlafmodus` })),
+      z(`switch.${id}_modus_katze`, "off", a("modus_katze", { shuttermind_modus: "katze", shuttermind_symbol: "mdi:cat", shuttermind_farbe: "#9e9e9e", friendly_name: `${name} Katzenschutz` })),
+      z(`switch.${id}_modus_weihnachten`, "on", a("modus_weihnachten", { shuttermind_modus: "weihnachten", shuttermind_symbol: "mdi:pine-tree", shuttermind_farbe: "#4caf50", friendly_name: `${name} Weihnachten` })),
+      z(`switch.${id}_modus_klima`, "off", a("modus_klima", { shuttermind_modus: "klima", shuttermind_symbol: "mdi:air-conditioner", shuttermind_farbe: "#26a69a", friendly_name: `${name} Klimaanlage` })),
+      z(`sensor.${id}_fensterzustand`, "geschlossen", a("fensterzustand")),
+      z(`sensor.${id}_jahreszeit`, "Winter", a("jahreszeit", { grund: "Tageslänge 8,3 h" })),
+      z(`sensor.${id}_naechste_aenderung`, "2099-01-01T20:00:00+01:00", a("naechste_aenderung", { was: "Zufahren (Zeit)" })),
+      z(`button.${id}_reset`, "unknown", a("reset", { friendly_name: `${name} Zurücksetzen` })),
+      z(`cover.${id}`, o.zustand || "closed", a("raum_cover", { current_position: o.pos ?? 0, supported_features: 15 })),
+      ...(id === "essbereich" || o.pauseArt !== false ? [z(`select.${id}_pause_art`, "Beim Sonnenereignis", a("pause_art", { options: ["Beim Sonnenereignis", "Bei der nächsten Fahrt"] }))] : []),
+      ...(o.manuell ? [z(`sensor.${id}_manuell_bis`, "2099-01-01T07:00:00+01:00", a("manuell_bis", { ende_grund: "Sonnenaufgang Beginn" })), z(`button.${id}_pause_beenden`, "unknown", a("pause_beenden"))] : []),
+      ...(o.testfunktion ? [
+        z(`select.${id}_test_modus`, o.testLaeuft ? "Zeit" : "Aus (normale Automatik)", a("test_modus", { options: ["Aus (normale Automatik)", "Zeit", "Schlummermodus"] })),
+        z(`sensor.${id}_test_bis`, o.testLaeuft ? "2099-01-01T14:30:00+01:00" : "unknown", a("test_bis")),
+        z(`button.${id}_latch_setzen`, "unknown", a("latch_setzen"))] : []),
+      ...(o.gesperrt ? [z(`sensor.${id}_gesperrt_bis`, "2099-01-01T07:00:00+01:00", a("gesperrt_bis")), z(`button.${id}_sperre_aufheben`, "unknown", a("sperre_aufheben"))] : []),
+    ];
+  };
+  const states0 = Object.fromEntries([
+    ...raum("schlummerzimmer", "Kinderzimmer OG", { manuell: true, gesperrt: true }),
+    ...raum("buero", "Büro OG", { zustand: "open", pos: 100, status: "100 %: Zeit: Auffahren seit 28.11. 08:35", testfunktion: true }),
+    ...raum("kueche", "Küche EG", { zustand: "open", pos: 60, test: true, manuell: true, status: "Pause: manuell", testfunktion: true, testLaeuft: true }),
+    z("switch.shuttermind_hauptschalter", "on", { shuttermind_rolle: "hauptschalter" }),
+    z("button.shuttermind_alle_zuruecksetzen", "unknown", { shuttermind_rolle: "reset_alle" }),
+  ]);
+  // sprache=en: frei vergebene Namen und Texte der Steuerung der Beispieldaten englisch (nur für Bilder der englischen Anleitung)
+  const EN = [["Geschlossen (Schlummermodus), bleibt zu bis zum Öffnen", "Closed (slumber mode), stays closed until opened"],
+    ["100 %: Zeit: Auffahren seit 28.11. 08:35", "100 %: Time: opening since 28 Nov 08:35"], ["Pause: manuell", "Pause: manual"], ["Zufahren (Zeit)", "Closing (Time)"],
+    ["Kinderzimmer OG", "Nursery 1st floor"], ["Büro OG", "Office 1st floor"], ["Küche EG", "Kitchen ground floor"], ["Sonnenautomatik", "Sun automation"],
+    ["Kinderautomatik", "Slumber mode"], ["Hitzeschutz", "Heat protection"], ["Schlafmodus", "Sleep mode"], ["Katzenschutz", "Cat protection"], ["Weihnachten", "Christmas"],
+    ["Aus (normale Automatik)", "Off (normal automation)"], ["Klimaanlage", "Air conditioning"], ["Automatik", "Automation"], ["\"Zeit\"", "\"Time\""], ["Testbetrieb", "Test mode"], ["Zurücksetzen", "Reset"], ["Sonnenaufgang Beginn", "Sunrise start"],
+    ["Beim Sonnenereignis", "At the sun event"], ["Bei der nächsten Fahrt", "At the next move"], ["Schlummermodus", "Slumber mode"],
+    ["Tageslänge 8,3 h", "Day length 8.3 h"], ["\"geschlossen\"", "\"closed\""]];
+  const states = params.get("sprache") === "en" ? JSON.parse(EN.reduce((s, [de, en]) => s.split(de).join(en), JSON.stringify(states0))) : states0;
+  const hass = { states, user, language: params.get("sprache") || "de", callService: async () => {} };
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "spalte" + (params.get("breit") ? " breit" : "");
+  document.body.appendChild(wrapper);
+  const config = params.get("config") ? JSON.parse(params.get("config")) : {};
+  const typ = params.get("typ") || "shuttermind-karte";
+  const el = document.createElement(typ);
+  wrapper.appendChild(el);
+  el.setConfig(typ === "shuttermind-karte" ? { rollladen: params.get("raum") || "schlummerzimmer", ...config } : config);
+  // beispiel=tipp: Zustand nach dem ersten Tippen einer Kachel, die zweimal getippt werden muss
+  const tipp = params.get("beispiel") === "tipp";
+  if (tipp) Object.assign(states["switch.schlummerzimmer_modus_schlaf"].attributes, { shuttermind_karte_bestaetigen: "aus" });
+  el.hass = hass;
+  if (tipp) el.shadowRoot.querySelector('[data-entity="switch.schlummerzimmer_modus_schlaf"]')?.click();
+  // beispiel=zeit: Auswahl nach dem langen Drücken auf eine Modus-Kachel
+  if (params.get("beispiel") === "zeit") el.shadowRoot.querySelector('[data-entity="switch.schlummerzimmer_modus_katze"]')?.dispatchEvent(new Event("contextmenu", { bubbles: true }));
+</script>
+</body>
+</html>

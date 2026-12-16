@@ -1,0 +1,86 @@
+{
+  "name": "Büro OG",
+  "anzeigename": "",
+  "cover": {
+    "entity_id": "cover.buero",
+    "position": null,
+    "stopp": null,
+    "fahrstatus": null,
+    "fahrzeit_auf_s": null,
+    "fahrzeit_zu_s": null,
+    "invertiert": false,
+    "handbedienung": null,
+    "meldeverzoegerung_s": null
+  },
+  "bereich": null,
+  "behangtyp": "rollladen",
+  "standardposition": 100,
+  "testbetrieb": true,
+  "start_wartezeit_s": 60,
+  "mindest_aenderung_prozent": 2,
+  "neustart_korrektur_prozent": 8,
+  "mindest_abstand_s": 5,
+  "motorschutz_min": 10,
+  "reset_umfang": [],
+  "sperr_entity": null,
+  "kontakte": [],
+  "fensterzustaende": [],
+  "fenster_entprellung_offen_s": 0,
+  "fenster_entprellung_zu_s": 0,
+  "fenster_standard": {
+    "aktion": "position",
+    "wert": null
+  },
+  "fenster_bei_automatik_aus": true,
+  "modi": [
+    {
+      "id": "sonderzeitraum",
+      "typ": "sonderzeitraum",
+      "name": "Sonderzeitraum",
+      "aktiv": true,
+      "automatik_gesteuert": true,
+      "mindest_abstand_s": null,
+      "fenster_verhalten": {
+        "standard": {
+          "aktion": "standard",
+          "wert": null
+        },
+        "pro_zustand": {}
+      },
+      "einstellungen": {
+        "start": {
+          "art": "termin",
+          "wert": "advent1",
+          "versatz_tage": 0
+        },
+        "ende": {
+          "art": "termin",
+          "wert": "dreikoenige",
+          "versatz_tage": 0
+        },
+        "jaehrlich": true,
+        "von": {
+          "art": "uhrzeit",
+          "wert": "16:00",
+          "versatz_min": 0,
+          "fruehestens": null,
+          "spaetestens": null,
+          "zufall_min": 0
+        },
+        "bis": {
+          "art": "uhrzeit",
+          "wert": "00:00",
+          "versatz_min": 0,
+          "fruehestens": null,
+          "spaetestens": null,
+          "zufall_min": 0
+        },
+        "position": 100,
+        "karte_nur_im_zeitraum": true
+      },
+      "symbol": null,
+      "farbe": null
+    }
+  ],
+  "schema_version": 1
+}

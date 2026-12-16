@@ -1,0 +1,4 @@
+# Home Assistant, gegen das getestet wird. Nach requirements_dev.txt installieren (ersetzt die Version,
+# die das Testwerkzeug mitbringt; pip meldet dabei einen Versionskonflikt, das ist beabsichtigt).
+homeassistant==2026.12.2
+home-assistant-frontend==20261125.6

@@ -1,0 +1,104 @@
+test_mode:
+  target:
+    entity:
+      integration: shuttermind
+      domain: select
+  fields:
+    mode:
+      example: Schlummermodus
+      selector:
+        text: null
+    position:
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: slider
+test_set_latch:
+  target:
+    entity:
+      integration: shuttermind
+      domain: select
+  fields:
+    position:
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: slider
+move:
+  target:
+    entity:
+      integration: shuttermind
+    device:
+      integration: shuttermind
+  fields:
+    position:
+      required: true
+      example: 30
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: '%'
+          mode: slider
+    pause:
+      default: configured
+      selector:
+        select:
+          options:
+          - configured
+          - none
+          translation_key: pause_after
+    duration:
+      selector:
+        duration: null
+    until:
+      example: '18:00'
+      selector:
+        text: null
+    reason:
+      example: Lueften
+      selector:
+        text: null
+pause:
+  target:
+    entity:
+      integration: shuttermind
+    device:
+      integration: shuttermind
+  fields:
+    duration:
+      selector:
+        duration: null
+    until:
+      example: '18:00'
+      selector:
+        text: null
+    reason:
+      example: Besuch
+      selector:
+        text: null
+resume:
+  target:
+    entity:
+      integration: shuttermind
+    device:
+      integration: shuttermind
+set_mode_temporarily:
+  target:
+    entity:
+      integration: shuttermind
+      domain: switch
+  fields:
+    enabled:
+      required: true
+      selector:
+        boolean: null
+    duration:
+      selector:
+        duration: null
+    until:
+      example: '18:00'
+      selector:
+        text: null

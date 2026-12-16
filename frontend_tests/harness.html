@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Shuttermind Panel – Harness (nur zum Ansehen/Screenshot)</title>
+<style>
+  /* HA-Dunkel-Design nachgebildet */
+  :root {
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b;
+    --card-background-color: #1c1c1c; --secondary-background-color: #282828;
+    --primary-color: #03a9f4; --text-primary-color: #fff; --divider-color: rgba(255,255,255,.12);
+    --error-color: #db4437; --success-color: #43a047; --warning-color: #ffa600;
+    --ha-card-box-shadow: none;
+  }
+  html, body { margin: 0; background: #111; color: #e1e1e1; font-family: Roboto, "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<script src="sonnenverlauf_beispiel.js"></script>
+<script type="module">
+  import { setzeSprache } from "../custom_components/shuttermind/frontend/panel.js";
+  const params = new URLSearchParams(location.search);
+  // sprache=en: Oberfläche englisch, die frei vergebenen Namen der Beispieldaten ebenfalls (nur für Bilder der englischen Anleitung)
+  const sprache = params.get("sprache") || "de";
+  const NAMEN_EN = { "Büro": "Office", "Büro Rollladen": "Office roller shutter", "Büro Fensterkontakt": "Office window contact", "Weihnachten": "Christmas",
+    "Zeit": "Time", "Manuell": "Manual", "Mittagsschlaf": "Nap", "Hitzeschutz": "Heat protection", "Schlummermodus": "Slumber mode", "Wetterschutz": "Weather protection",
+    "Kontakt": "Contact", "offen": "open", "Offen": "Open", "Gekippt": "Tilted", "Lüften": "Ventilating", "Fenstergriff": "Window handle", "Dachfenster": "Roof windows",
+    "Frostsperre": "Frost lock", "Bad": "Bathroom", "Wohnzimmer": "Living room", "Außentemperatur": "Outdoor temperature", "Vordach": "Canopy", "Nachbarhaus": "Neighbour's house",
+    "Schalter Flur": "Hallway switch", "Taster Terrasse": "Patio button",
+    "Warnung Musterstadt 1": "Warning 1", "Warnung Musterstadt 2": "Warning 2", "Büro: Rollladen": "Office: roller shutter", "Zentral: Außentemperatur": "Central: outdoor temperature",
+    "Nordrhein-Westfalen": "North Rhine-Westphalia",
+    "Tiefster Sonnenstand (Mitternacht)": "Lowest sun (midnight)",
+    "Astronomische Morgendämmerung": "Astronomical dawn",
+    "Nautische Morgendämmerung": "Nautical dawn",
+    "Blaue Stunde Beginn (Morgen)": "Blue hour start (morning)",
+    "Bürgerliche Morgendämmerung": "Civil dawn",
+    "Blaue Stunde Ende (Morgen)": "Blue hour end (morning)",
+    "Goldene Stunde Beginn (Morgen)": "Golden hour start (morning)",
+    "Sonnenaufgang Beginn": "Sunrise start",
+    "Sonnenaufgang Ende": "Sunrise end",
+    "Goldene Stunde Ende (Morgen)": "Golden hour end (morning)",
+    "Sonnenhöchststand": "Solar noon",
+    "Goldene Stunde Beginn (Abend)": "Golden hour start (evening)",
+    "Sonnenuntergang Beginn": "Sunset start",
+    "Sonnenuntergang Ende": "Sunset end",
+    "Goldene Stunde Ende (Abend)": "Golden hour end (evening)",
+    "Blaue Stunde Beginn (Abend)": "Blue hour start (evening)",
+    "Bürgerliche Abenddämmerung": "Civil dusk",
+    "Blaue Stunde Ende (Abend)": "Blue hour end (evening)",
+    "Nautische Abenddämmerung": "Nautical dusk",
+    "Astronomische Abenddämmerung": "Astronomical dusk", "Bayern": "Bavaria", "1. Advent": "1st Advent", "Heilige Drei Könige": "Epiphany" };
+  const englischeNamen = (wert) => {
+    if (sprache !== "en" || wert === null || typeof wert !== "object") return wert;
+    for (const [k, v] of Object.entries(wert)) {
+      if ((k === "name" || k === "friendly_name") && typeof v === "string" && NAMEN_EN[v]) wert[k] = NAMEN_EN[v];
+      else if (k === "verwendung" && Array.isArray(v)) wert[k] = v.map((s) => NAMEN_EN[s] || s);
+      else englischeNamen(v);
+    }
+    return wert;
+  };
+  const zp = (art, wert, extra = {}) => ({ art, wert, versatz_min: 0, fruehestens: null, spaetestens: null, zufall_min: 0, ...extra });
+  const plan = (aktiv) => ({
+    aktiv,
+    zufahren: { zeitpunkt: zp("sonne", "blueHourDuskStart"), position: 0, alternative_position: null },
+    auffahren: { aktiv: false, zeitpunkt: zp("sonne", "goldenHourDawnEnd"), position: 100,
+      frei: { art: "gleich", zeitpunkt: zp("uhrzeit", "09:00") } },
+  });
+  const fv = (aktion = "ignorieren", wert = null) => ({ standard: { aktion, wert }, pro_zustand: {} });
+  const buero = {
+    id: "buero",
+    daten: {
+      name: "Büro", cover: { entity_id: "cover.buero_rollladen", position: "ja", stopp: "ja", fahrstatus: "ja", handbedienung: "befehle", fahrzeit_auf_s: 24, fahrzeit_zu_s: 22, invertiert: false },
+      standardposition: 100, testbetrieb: true, start_wartezeit_s: 60, mindest_aenderung_prozent: 2, mindest_abstand_s: 60,
+      sperr_entity: null, reset_umfang: [], behangtyp: "rollladen", schema_version: 1,
+      kontakte: [{ id: "kontakt", name: "Kontakt", entity_id: "binary_sensor.buero_fenster", typ: "kontakt" }],
+      fensterzustaende: [{ id: "offen", name: "offen", verknuepfung: "und", bedingungen: [{ kontakt_id: "kontakt", ist: "offen" }], verhalten: { aktion: "position", wert: 100 } }],
+      fenster_entprellung_offen_s: 5, fenster_entprellung_zu_s: 5, fenster_standard: { aktion: "position", wert: 100 }, fenster_bei_automatik_aus: true,
+      modi: [
+        { id: "weihnachten", typ: "sonderzeitraum", name: "Weihnachten", aktiv: true, automatik_gesteuert: true, fenster_verhalten: fv("position", 100),
+          einstellungen: { start: { art: "termin", wert: "advent1", versatz_tage: 0 }, ende: { art: "termin", wert: "dreikoenige", versatz_tage: 0 },
+            jaehrlich: true, von: zp("uhrzeit", "16:00"), bis: zp("uhrzeit", "00:00"), position: 100 } },
+        { id: "zeit", typ: "zeit", name: "Zeit", aktiv: true, automatik_gesteuert: true, fenster_verhalten: fv("position", 100),
+          einstellungen: { jahreszeit_modus: "automatisch", jahreszeit_entitaet: null, plaene: { sommer: plan(false), winter: plan(true) }, alternative_bedingung: null } },
+        { id: "manuell", typ: "manuell", name: "Manuell", aktiv: true, automatik_gesteuert: false, fenster_verhalten: fv("position", 100), einstellungen: {} },
+        { id: "begr", typ: "begrenzer", name: "Mittagsschlaf", aktiv: true, automatik_gesteuert: true, fenster_verhalten: fv("ignorieren"), einstellungen: { fest_position: 10, min_position: null, max_position: null, bedingung: null } },
+        { id: "hitze", typ: "hitzeschutz", name: "Hitzeschutz", aktiv: true, automatik_gesteuert: true, fenster_verhalten: fv("ignorieren"), einstellungen: { innen_temp_entity: "sensor.buero_temperatur", position: 30 } },
+        { id: "schlummer", typ: "schlummer", name: "Schlummermodus", aktiv: true, automatik_gesteuert: true, fenster_verhalten: fv("ignorieren"), einstellungen: { plaene: { winter: { position: 0 }, sommer: { position: 0 } } } },
+      ],
+    },
+  };
+  if (params.get("beispiel") === "wetter") {
+    buero.daten.modi = [{ id: "wetter", typ: "wetterschutz", name: "Wetterschutz", aktiv: true, automatik_gesteuert: false, mindest_abstand_s: 0, fenster_verhalten: { standard: { aktion: "ignorieren", wert: null }, pro_zustand: {} }, einstellungen: { ausloeser: [{ art: "hagel", aktiv: true, position: 0 }, { art: "sturm", aktiv: true, position: 0 }] } }, ...buero.daten.modi];
+  }
+  if (params.get("beispiel") === "sonne") {
+    const hitze = buero.daten.modi.find((m) => m.id === "hitze");
+    hitze.einstellungen.geometrie = { ausrichtung: 190, neigung: 90, fensterbreite: 1.2, min_einstrahlung: 0.1, verschattungen: [
+      { typ: "einfach", name: "Vordach", hoehe: 1, tiefe: 0.6 }, { typ: "horizont", name: "Nachbarhaus", bereiche: [{ von: 100, bis: 150, hoehe: 22 }] }] };
+  }
+  if (params.get("beispiel") === "fenster") {
+    // Beispiel: Griff-Sensor (zu/gekippt/offen); Reiter Fenster: offen = 100 %, gekippt = Mindestposition 40 %; Schlummermodus folgt dem Standard
+    const d = buero.daten;
+    d.kontakte = [{ id: "griff", name: "Fenstergriff", entity_id: "binary_sensor.buero_fenster", typ: "griff" }];
+    d.fensterzustaende = [
+      { id: "offen", name: "Offen", verknuepfung: "und", bedingungen: [{ kontakt_id: "griff", ist: "offen" }], verhalten: { aktion: "position", wert: 100 } },
+      { id: "gekippt", name: "Gekippt", verknuepfung: "und", bedingungen: [{ kontakt_id: "griff", ist: "gekippt" }], verhalten: { aktion: "min_position", wert: 40 } },
+      { id: "lueften", name: "Lüften", verknuepfung: "und", bedingungen: [{ kontakt_id: "griff", ist: "gekippt" }], verhalten: { aktion: "ignorieren", wert: null } },
+    ];
+    const schlummer = d.modi.find((m) => m.id === "schlummer");
+    schlummer.fenster_verhalten = { standard: { aktion: "standard", wert: null }, pro_zustand: {} };
+    schlummer.einstellungen = {};
+  }
+  const ereignisse = [
+    ["nadir", "Tiefster Sonnenstand (Mitternacht)", null, "23:55"], ["astronomicalDawn", "Astronomische Morgendämmerung", -18, "05:46"],
+    ["nauticalDawn", "Nautische Morgendämmerung", -12, "06:27"], ["blueHourDawnStart", "Blaue Stunde Beginn (Morgen)", -8, "06:55"],
+    ["civilDawn", "Bürgerliche Morgendämmerung", -6, "07:10"], ["blueHourDawnEnd", "Blaue Stunde Ende (Morgen)", -4, "07:25"],
+    ["goldenHourDawnStart", "Goldene Stunde Beginn (Morgen)", -1, "07:48"], ["sunriseStart", "Sonnenaufgang Beginn", -0.833, "07:49"],
+    ["sunriseEnd", "Sonnenaufgang Ende", -0.3, "07:54"], ["goldenHourDawnEnd", "Goldene Stunde Ende (Morgen)", 6, "08:35"],
+    ["solarNoon", "Sonnenhöchststand", null, "11:55"], ["goldenHourDuskStart", "Goldene Stunde Beginn (Abend)", 6, "15:02"],
+    ["sunsetStart", "Sonnenuntergang Beginn", -0.3, "15:57"], ["sunsetEnd", "Sonnenuntergang Ende", -0.833, "16:01"],
+    ["goldenHourDuskEnd", "Goldene Stunde Ende (Abend)", -1, "16:03"], ["blueHourDuskStart", "Blaue Stunde Beginn (Abend)", -4, "16:46"],
+    ["civilDusk", "Bürgerliche Abenddämmerung", -6, "16:41"], ["blueHourDuskEnd", "Blaue Stunde Ende (Abend)", -8, "17:00"],
+    ["nauticalDusk", "Nautische Abenddämmerung", -12, "17:24"], ["astronomicalDusk", "Astronomische Abenddämmerung", -18, "18:05"],
+  ].map(([schluessel, name, winkel, zeit]) => ({ schluessel, name, winkel, zeit }));
+  const info = {
+    behangtypen: ["rollladen"], modus_typen: ["manuell", "zeit", "sonderzeitraum", "schlummer", "schlaf", "hitzeschutz", "begrenzer"],
+    sonnenereignisse: ereignisse,
+    bundeslaender: [{ code: "NW", name: "Nordrhein-Westfalen" }, { code: "BY", name: "Bayern" }],
+    land_vorgabe: "DE",
+    termine: [{ schluessel: "advent1", name: "1. Advent" }, { schluessel: "dreikoenige", name: "Heilige Drei Könige" }, { schluessel: "silvester", name: "Silvester" }],
+    feiertage: ["Neujahr", "Karfreitag", "Erster Weihnachtstag"],
+  };
+  const hass = {
+    language: sprache,
+    themes: { darkMode: true },
+    states: {
+      "cover.buero_rollladen": { state: "open", attributes: { friendly_name: "Büro Rollladen", supported_features: 15, current_position: 100 } },
+      "binary_sensor.buero_fenster": { state: "off", attributes: { friendly_name: "Büro Fensterkontakt" } },
+      "sensor.aussentemperatur": { state: "6.2", attributes: { friendly_name: "Außentemperatur" } },
+    },
+    async callWS(msg) {
+      if (msg.type === "shuttermind/info") return info;
+      if (msg.type === "shuttermind/liste") return { rollladen: [buero] };
+      if (msg.type === "shuttermind/sonnenverlauf") return window.SV_BEISPIEL;
+      if (msg.type === "shuttermind/sicherung_stand") return { rueckgaengig: "2026-12-04T11:00:00" };
+      if (msg.type === "shuttermind/helligkeitsverlauf") {
+        // Beispiel: Sommertag; Klar-Kurve ca. 10:00-19:30 aktiv, gemessen mit einem Wolkeneinbruch am Nachmittag
+        const punkte = [];
+        for (let m = 300; m <= 1260; m += 10) {
+          const h = Math.max(0, 62 * Math.sin(((m - 300) / 960) * Math.PI));
+          punkte.push([m, Math.round(1098 * Math.sin(h * Math.PI / 180) * Math.exp(-0.057 / Math.max(0.01, Math.sin(h * Math.PI / 180))) * 110 * 0.9), m >= 570 && m <= 1170 ? 1 : 0, Math.round(h * 10) / 10]);
+        }
+        const gemessen = punkte.filter((p) => p[0] <= 900).map((p) => [p[0], Math.round(p[1] * (p[0] > 780 && p[0] < 840 ? 0.25 : 0.82))]);
+        const tage = Number(msg.tage_zurueck || 0);
+        return { schritt: 10, punkte, aktiv: [["09:30", "19:30"]], jetzt: tage ? null : 900, lux_entity: "sensor.lux", gemessen, tage_zurueck: tage,
+          datum: `2026-06-${String(21 - tage).padStart(2, "0")}`, sim: [["10:05", "13:00"], ["14:05", "15:00"]],
+          fahrten: [[0, 100], [605, 5], [790, 100], [845, 5], [905, 100]] };
+      }
+      if (msg.type === "shuttermind/zentrale") return { einstellungen: { land: "DE", bundesland: "NW" } };
+      return { ok: true };
+    },
+  };
+  // Synchron aufbauen (kein await), damit der Screenshot den fertigen Zustand sieht
+  const panel = document.createElement("shuttermind-panel");
+  document.body.appendChild(panel);
+  panel._hass = hass;
+  setzeSprache(hass);
+  if (sprache === "en") {
+    englischeNamen(buero); englischeNamen(info); englischeNamen(hass.states);
+    const zeichne = panel._zeichne.bind(panel);
+    panel._zeichne = () => { for (const k of ["_liste", "_entwurf", "_gruppen", "_wh", "_zentraleEntwurf", "_anfahrt"]) englischeNamen(panel[k]); zeichne(); };
+  }
+  panel._info = info;
+  panel._liste = [buero];
+  panel._geladen = true;
+  if (params.get("beispiel") === "warnungen") {
+    const ids = [1, 2, 3].map((n) => `binary_sensor.warning_musterstadt_${n}`);
+    hass.states[ids[0]] = { entity_id: ids[0], state: "on", attributes: { friendly_name: "Warnung Musterstadt 1" } };
+    hass.states[ids[1]] = { entity_id: ids[1], state: "off", attributes: { friendly_name: "Warnung Musterstadt 2" } };
+    window.WARN_IDS = ids;
+    info.nina_ueberschriften = Object.fromEntries(ids.map((id, n) => [id, { ueberschrift: `sensor.musterstadt_uberschrift_${n + 1}`, deaktiviert: n === 2 }]));
+    hass.states["sensor.musterstadt_uberschrift_1"] = { entity_id: "sensor.musterstadt_uberschrift_1", state: "Amtliche WARNUNG vor MARKANTER GLÄTTE", attributes: {} };
+  }
+  panel._ansicht = "liste";
+  window.__panel = panel;
+  if (params.get("beispiel") === "anfahrt") Object.assign(panel, { _meldung: "Gespeichert.", _anfahrt: { id: "buero", name: "Büro OG", position: 100, ziel: 40, pause: true } });
+  const ansicht = params.get("ansicht");
+  try {
+    if (ansicht === "editor") {
+      panel._bearbeiten("buero");
+      if (params.get("tab")) panel._setzeTab(params.get("tab"));
+      if (params.get("modus") !== null) panel._waehleModus(Number(params.get("modus")));
+      if (params.get("beispiel") === "coverwechsel") {
+        Object.assign(panel._entwurf.cover, { entity_id: "cover.neuer_antrieb", fahrzeit_auf_s: 24, fahrzeit_zu_s: 22, invertiert: true });
+        panel._zeichne();
+      }
+      if (params.get("beispiel") === "wandschalter") {
+        for (const id of ["event.flur_auf", "event.flur_zu", "event.terrasse_auf"]) hass.states[id] = { entity_id: id, state: "2026-01-01T08:00:00", attributes: {} };
+        const i = panel._entwurf.modi.findIndex((m) => m.typ === "manuell");
+        panel._entwurf.modi[i].einstellungen.wandschalter = [
+          { id: "w1", name: "Schalter Flur", auf_entity: "event.flur_auf", zu_entity: "event.flur_zu" },
+          { id: "w2", name: "Taster Terrasse", auf_entity: "event.terrasse_auf", zu_entity: "",
+            angelernt: { auf: { quell_entity: "event.terrasse_auf", typ: "ereignis", kurz: "press_short", lang: "press_long_release", beschreibung: "Ereignis-Taster: kurz „press_short“, lang „press_long_release“" } } },
+        ];
+        panel._zeichne(); // der Reiter bleibt wie mit tab= gewählt
+      }
+      if (params.get("unter")) { panel._unterTab[panel._entwurf.modi[Number(params.get("modus"))].id] = params.get("unter"); panel._zeichne(); }
+    } else if (ansicht === "assistent") {
+      // schritt=start|antrieb|...  vorlage=buero (Kopie)  ja=1 (aktuelle Frage mit Ja)
+      panel._assistentStart();
+      const schritt = params.get("schritt") || "start";
+      if (schritt !== "start") {
+        panel._asWaehle(params.get("vorlage") || "");
+        Object.assign(panel._entwurf, { name: "Wohnzimmer" });
+        panel._entwurf.cover.entity_id = "cover.buero_rollladen";
+        panel._as.schritt = schritt;
+        if (params.get("ja")) panel._asAntwort(true);
+        else panel._zeichne();
+      }
+    } else if (ansicht === "gruppe") {
+      panel._gruppen = [{ id: "dach", name: "Dachfenster", rollladen: ["buero"], staffelung_s: 3, regeln: [{ id: "r1", typ: "begrenzer", name: "Frostsperre", einstellungen: { art: "sperre", bedingung: { verknuepfung: "und", konditionen: [{ art: "zahl", entity_id: "sensor.aussentemperatur", richtung: "unter", schwelle: 2, freigabe: 4, mindestdauer_min: 0, verzoegerung_aus_min: 0, bei_ausfall: "nicht_erfuellt" }] } } }] }];
+      panel._gruppeOeffnen("dach");
+    } else if (ansicht === "zentrale") {
+      panel._zentraleEntwurf = { land: "DE", bundesland: "NW", aussentemperatur_entity: "sensor.aussentemperatur",
+        jahreszeit: { sommer_ab_h: 14.5, winter_bis_h: 9.5, temperatur_schwelle: 15 }, mindestabstand_global_s: 1, verifikation_s: 90, verifikation_versuche: 2 };
+      if (window.WARN_IDS) panel._zentraleEntwurf.wetter_warn_entities = [...window.WARN_IDS, ""];
+      panel._ansicht = "zentrale";
+      if (params.get("ztab")) panel._zTab = params.get("ztab");
+      if (params.get("beispiel") === "sicherung") {
+        panel._whStand = "2026-12-04T11:00:00";
+        panel._wh = { datei: {}, zuordnung: { "sensor.aussentemperatur": "sensor.aussentemperatur" }, auswahl: { zentral: true, rollladen: ["buero"] }, plan: {
+          ok: false, lesbar: true, fehler: [], offen: ["cover.altes_buero"], anderes_system: true, version: "1.0.0", erstellt: "2026-12-04T10:00:00", zentral: "ueberschrieben",
+          rollladen: [{ id: "buero", name: "Büro", aktion: "neu" }], alle_rollladen: [{ id: "buero", name: "Büro" }, { id: "bad", name: "Bad" }],
+          entitaeten: [{ entity_id: "cover.altes_buero", verwendung: ["Büro: Rollladen"], fehlt: true, domains: ["cover"] },
+            { entity_id: "sensor.aussentemperatur", verwendung: ["Zentral: Außentemperatur"], fehlt: false, domains: ["sensor"] }] } };
+      }
+      panel._zeichne();
+    } else {
+      panel._zeichne();
+    }
+  } catch (fehler) {
+    document.body.insertAdjacentHTML("beforeend", "<pre style=\"color:#f66;white-space:pre-wrap\">HARNESS-FEHLER: " + String(fehler.stack || fehler).replace(/</g, "&lt;") + "</pre>");
+  }
+  document.title = "bereit:" + panel._ansicht + "/" + panel._tab + "/" + panel._modusTab;
+</script>
+</body>
+</html>

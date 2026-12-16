@@ -1,0 +1,170 @@
+[
+ [
+  "Der Rollladen fährt ganz zu.",
+  "Die Markise fährt ganz ein."
+ ],
+ [
+  "Der Rollladen fährt wieder ganz auf.",
+  "Die Markise fährt wieder ganz aus."
+ ],
+ [
+  "Büro: Zufahren seit 27.11. 20:00",
+  "Büro: Einfahren seit 27.11. 20:00"
+ ],
+ [
+  "kein Auffahren",
+  "kein Ausfahren"
+ ],
+ [
+  "Schlummermodus: bleibt zu",
+  "Schlummermodus: bleibt eingefahren"
+ ],
+ [
+  "Danach bleibt der Rollladen zu",
+  "Danach bleibt die Markise eingefahren"
+ ],
+ [
+  "Der Schlummermodus fährt zur eingestellten Zeit zu und bleibt zu.",
+  "Der Schlummermodus fährt zur eingestellten Zeit ein und bleibt eingefahren."
+ ],
+ [
+  "Hitzeschutz: zugefahren auf 40 %",
+  "Hitzeschutz: ausgefahren auf 40 %"
+ ],
+ [
+  "mindestens 20 % offen",
+  "mindestens 20 % ausgefahren"
+ ],
+ [
+  "Der Rollladen kann nur ganz auf oder zu fahren",
+  "Die Markise kann nur ganz aus- oder einfahren"
+ ],
+ [
+  "Beim Zufahren angehalten, ist er stehen geblieben.",
+  "Beim Einfahren angehalten, ist sie stehen geblieben."
+ ],
+ [
+  "fährt auf 40 % und hält sie",
+  "fährt auf 40 % und hält sie"
+ ],
+ [
+  "Noch kein Rollladen angelegt.",
+  "Noch keine Markise angelegt."
+ ],
+ [
+  "jeder Rollladen bekommt einen eigenen Schalter",
+  "jede Markise bekommt einen eigenen Schalter"
+ ],
+ [
+  "in die Rollladen- und Gruppenkarte",
+  "in die Markisen- und Gruppenkarte"
+ ],
+ [
+  "Fährt abends zu und morgens wieder auf.",
+  "Fährt abends ein und morgens wieder aus."
+ ],
+ [
+  "Markise zu",
+  "Markise einfahren"
+ ],
+ [
+  "Rollladen auf",
+  "Markise ausfahren"
+ ],
+ [
+  "Fahrzeit zu / auf",
+  "Fahrzeit ein / aus"
+ ],
+ [
+  "Öffnen von Hand hebt ihn auf",
+  "Ausfahren von Hand hebt ihn auf"
+ ],
+ [
+  "die auf-, zu- und auf Position gefahren wird",
+  "die aus-, ein- und auf Position gefahren wird"
+ ],
+ [
+  "Winter: zu ab 18:00",
+  "Winter: Einfahren ab 18:00"
+ ],
+ [
+  "Soll der Rollladen abends zu- und morgens auffahren?",
+  "Soll die Markise abends ein- und morgens ausfahren?"
+ ],
+ [
+  "so fährt er nach einem Neustart nicht rückwirkend zu.",
+  "so fährt sie nach einem Neustart nicht rückwirkend ein."
+ ],
+ [
+  "Am Rollladen gibt es keine eigene Bedienung",
+  "An der Markise gibt es keine eigene Bedienung"
+ ],
+ [
+  "Der Alarm gilt für „Rollladen Süd“",
+  "Der Alarm gilt für „Rollladen Süd“"
+ ],
+ [
+  "Fenster zu, 40 % offen",
+  "Fenster zu, 40 % ausgefahren"
+ ],
+ [
+  "Zeit: Hitzeschutz: zugefahren auf 100 %",
+  "Zeit: Hitzeschutz: ausgefahren auf 100 %"
+ ],
+ [
+  "Hitzeschutz zufahren",
+  "Hitzeschutz ausfahren"
+ ],
+ [
+  "Sperre input_boolean.rollladen_zufahren ist an",
+  "Sperre input_boolean.rollladen_zufahren ist an"
+ ],
+ [
+  "Zufahrt zum Haus",
+  "Zufahrt zum Haus"
+ ],
+ [
+  "Fährt um 20:00 Uhr zu.",
+  "Fährt um 20:00 Uhr ein."
+ ],
+ [
+  "den neuen Rollladen",
+  "die neue Markise"
+ ],
+ [
+  "Gilt bei jedem Rollladen der Gruppe",
+  "Gilt bei jeder Markise der Gruppe"
+ ],
+ [
+  "Taste „Auf“ und Taste „Zu“",
+  "Taste „Ausfahren“ und Taste „Einfahren“"
+ ],
+ [
+  "Position (z. B. 100 % = ganz auf, damit niemand ausgesperrt wird).",
+  "Position (z. B. 100 % = ganz ausgefahren)."
+ ],
+ [
+  "Sonnenhöhe. Fährt nie von selbst auf.",
+  "Sonnenhöhe. Fährt nie von selbst ein."
+ ],
+ [
+  "bevor der Rollladen wieder zufährt – hilfreich",
+  "bevor die Markise wieder fährt – hilfreich"
+ ],
+ [
+  "Je Durchlauf einmal ganz zu und ganz auf.",
+  "Je Durchlauf einmal ganz ein- und ganz ausfahren."
+ ],
+ [
+  "Der Schalter steht in der Rollladenkarte.",
+  "Der Schalter steht in der Markisenkarte."
+ ],
+ [
+  "Aus: meldet nichts (z. B. im Sommer bleibt abends offen, damit Wärme entweichen kann).",
+  "Aus: meldet nichts."
+ ],
+ [
+  "Fährt bei Sturm auf eine je Auslöser eingestellte Position – mit Ruhezeiten.",
+  "Fährt bei Sturm ein – mit Ruhezeiten."
+ ]
+]

@@ -1,0 +1,375 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Shuttermind",
+        "description": "Creates the hub. You add roller shutters and awnings afterwards in the “Shuttermind” panel in the sidebar."
+      }
+    },
+    "abort": {
+      "already_configured": "Shuttermind is already set up."
+    }
+  },
+  "config_subentries": {
+    "rollladen": {
+      "entry_type": "Roller shutter / awning"
+    }
+  },
+  "issues": {
+    "entitaet_fehlt": {
+      "title": "Shuttermind: {entity} is missing",
+      "fix_flow": {
+        "step": {
+          "ersetzen": {
+            "title": "Choose a replacement for {entity}",
+            "description": "The entity **{entity}** no longer exists in Home Assistant. Shuttermind uses it here:\n\n{orte}\n\nAs long as it is missing, this place has no effect. Choose a replacement entity; it is entered everywhere. If the entity was only renamed, Shuttermind follows the new name by itself – then this notice does not appear.",
+            "data": {
+              "neu": "Replacement entity"
+            }
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "The Shuttermind hub no longer exists."
+        }
+      }
+    },
+    "entitaet_deaktiviert": {
+      "title": "Shuttermind: {entity} is disabled",
+      "fix_flow": {
+        "step": {
+          "ersetzen": {
+            "title": "Choose a replacement for {entity}",
+            "description": "The entity **{entity}** is disabled in Home Assistant. Shuttermind uses it here:\n\n{orte}\n\nEnable it again (Settings → Entities) or choose a replacement entity, which is entered everywhere.",
+            "data": {
+              "neu": "Replacement entity"
+            }
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "The Shuttermind hub no longer exists."
+        }
+      }
+    },
+    "plausibel": {
+      "title": "Shuttermind: note on {rollladen}",
+      "fix_flow": {
+        "step": {
+          "ausblenden": {
+            "title": "Note on {rollladen}",
+            "description": "{text}\n\nThe setting is valid but probably does not do what was intended. You can change it in the Shuttermind panel.\n\nIf it is intentional, hide the note with the button below. It appears again as soon as something about it changes; you can also show it again in the panel."
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "The Shuttermind hub no longer exists."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "jahreszeit": {
+        "state": {
+          "summer": "Summer",
+          "winter": "Winter"
+        },
+        "name": "Season"
+      },
+      "schlummer_latch": {
+        "state": {
+          "set": "set",
+          "clear": "clear"
+        },
+        "name": "Slumber mode state"
+      },
+      "status": {
+        "name": "Status"
+      },
+      "aktiver_modus": {
+        "name": "Active mode"
+      },
+      "fensterzustand": {
+        "name": "Window state"
+      },
+      "naechste_aenderung": {
+        "name": "Next change"
+      },
+      "manuell_bis": {
+        "name": "Manual until"
+      },
+      "gesperrt_bis": {
+        "name": "Operation locked until"
+      },
+      "hitzeschutz": {
+        "name": "Heat protection",
+        "state": {
+          "closed": "Closed",
+          "waiting_to_close": "Waiting for delay",
+          "relaxing_soon": "Relaxing soon",
+          "ready": "Ready",
+          "night": "Night",
+          "no_sun": "No sun on window",
+          "shaded": "Sun shaded",
+          "sun_too_low": "Sun too low",
+          "outside_hours": "Outside time window",
+          "no_data": "Data missing"
+        }
+      },
+      "antriebstest": {
+        "name": "Drive test",
+        "state": {
+          "ready": "Ready",
+          "running": "Running",
+          "done": "Done",
+          "error": "Error",
+          "aborted": "Aborted",
+          "waiting_for_manual": "Waiting for manual operation",
+          "waiting_for_arrival": "Waiting for “Arrived”"
+        }
+      },
+      "protokoll": {
+        "name": "Log"
+      },
+      "test_bis": {
+        "name": "Test until"
+      },
+      "hitzeschutz_markise": {
+        "name": "Heat protection",
+        "state": {
+          "closed": "Extended",
+          "waiting_to_close": "Waiting for delay",
+          "relaxing_soon": "Relaxing soon",
+          "ready": "Ready",
+          "night": "Night",
+          "no_sun": "No sun on window",
+          "shaded": "Sun shaded",
+          "sun_too_low": "Sun too low",
+          "outside_hours": "Outside time window",
+          "no_data": "Data missing"
+        }
+      }
+    },
+    "switch": {
+      "automatik": {
+        "name": "Automation"
+      },
+      "testbetrieb": {
+        "name": "Test mode"
+      },
+      "hitze_aussetzen": {
+        "name": "Suspend heat protection today"
+      },
+      "hauptschalter": {
+        "name": "Main switch"
+      },
+      "gruppe_automatik": {
+        "name": "Automation"
+      },
+      "gruppe_hitze_aussetzen": {
+        "name": "Suspend heat protection today"
+      }
+    },
+    "button": {
+      "pause_beenden": {
+        "name": "End manual pause"
+      },
+      "sperre_aufheben": {
+        "name": "Cancel operation lock"
+      },
+      "wetterschutz_aufheben": {
+        "name": "Cancel weather protection"
+      },
+      "reset": {
+        "name": "Reset"
+      },
+      "latch_aufheben": {
+        "name": "Cancel slumber mode"
+      },
+      "latch_setzen": {
+        "name": "Test: trigger slumber mode"
+      },
+      "reset_alle": {
+        "name": "Reset all roller shutters"
+      },
+      "reset_alle_markisen": {
+        "name": "Reset all awnings"
+      },
+      "reset_alle_gemischt": {
+        "name": "Reset all roller shutters and awnings"
+      },
+      "gruppe_auf": {
+        "name": "Open all"
+      },
+      "gruppe_zu": {
+        "name": "Close all"
+      },
+      "gruppe_stopp": {
+        "name": "Stop all"
+      },
+      "gruppe_pause_beenden": {
+        "name": "End pause for all"
+      },
+      "gruppe_reset": {
+        "name": "Reset all"
+      },
+      "gruppe_auf_markisen": {
+        "name": "Extend all"
+      },
+      "gruppe_zu_markisen": {
+        "name": "Retract all"
+      },
+      "gruppe_latch_aufheben": {
+        "name": "Cancel slumber mode for all"
+      },
+      "gruppe_wetterschutz_aufheben": {
+        "name": "Cancel weather protection for all"
+      },
+      "gruppe_sperre_aufheben": {
+        "name": "Cancel operation lock for all"
+      }
+    },
+    "select": {
+      "pause_art": {
+        "name": "Manual pause ends",
+        "state": {
+          "sun_event": "At the sun event",
+          "next_move": "At the next movement"
+        }
+      },
+      "test_modus": {
+        "name": "Test: hold mode",
+        "state": {
+          "off": "Off (normal automation)"
+        }
+      }
+    },
+    "binary_sensor": {
+      "warnung_hagel": {
+        "name": "Warning: hail"
+      },
+      "warnung_sturm": {
+        "name": "Warning: storm"
+      },
+      "warnung_gewitter": {
+        "name": "Warning: thunderstorm"
+      },
+      "warnung_regen": {
+        "name": "Warning: heavy rain"
+      },
+      "warnung_frost": {
+        "name": "Warning: frost"
+      },
+      "warnung_glaette": {
+        "name": "Warning: black ice"
+      },
+      "warnung_schnee": {
+        "name": "Warning: snow"
+      },
+      "warnung_hitze": {
+        "name": "Warning: heat"
+      },
+      "warnung_uv": {
+        "name": "Warning: UV"
+      }
+    }
+  },
+  "services": {
+    "test_mode": {
+      "name": "Test – hold mode",
+      "description": "Holds one mode of the roller shutter active for 30 minutes, regardless of times and conditions. The roller shutter really moves (except in test mode). Without a mode the test ends.",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "Name or ID of the mode. Empty ends the test."
+        },
+        "position": {
+          "name": "Position",
+          "description": "Optional – overrides the position of the mode (0 to 100)."
+        }
+      }
+    },
+    "test_set_latch": {
+      "name": "Test – trigger slumber mode",
+      "description": "Triggers slumber mode immediately so that lifting it can be tested.",
+      "fields": {
+        "position": {
+          "name": "Position",
+          "description": "Optional – otherwise the position from slumber mode."
+        }
+      }
+    },
+    "move": {
+      "name": "Move",
+      "description": "Moves roller shutters, awnings or a group to a position – like operating by hand (weather protection, alarm, window and motor protection still take priority), but does not count towards play protection. Afterwards automation pauses as configured, for its own duration, until a point in time, or not at all.",
+      "fields": {
+        "position": {
+          "name": "Position",
+          "description": "0 = closed, 100 = open."
+        },
+        "pause": {
+          "name": "Pause afterwards",
+          "description": "“As configured”: as set for the roller shutter (or with duration/end). “None”: automation takes over again at the next event."
+        },
+        "duration": {
+          "name": "Pause duration",
+          "description": "Optional – pause for this duration from now (instead of as configured)."
+        },
+        "until": {
+          "name": "Pause until",
+          "description": "Optional – time of day (next occurrence) or date with time (instead of as configured)."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Optional – shown in the status and the log."
+        }
+      }
+    },
+    "pause": {
+      "name": "Pause",
+      "description": "Stops automation without moving. Requires the “Manual” mode to be switched on.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "Optional – otherwise the pause ends as configured for the roller shutter."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Optional – time of day (next occurrence) or date with time."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Optional – shown in the status and the log."
+        }
+      }
+    },
+    "resume": {
+      "name": "Resume automation",
+      "description": "Ends the pause and moves to the calculated position immediately."
+    },
+    "set_mode_temporarily": {
+      "name": "Switch mode temporarily",
+      "description": "Switches a mode on or off until a point in time or for a duration; afterwards the previous state applies again. If you switch the mode yourself in between, the deadline is dropped. Target: the mode switch of a roller shutter or a group (then for all members).",
+      "fields": {
+        "enabled": {
+          "name": "Switch on",
+          "description": "On or off."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "For this duration from now."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Time of day (next occurrence) or date with time."
+        }
+      }
+    }
+  },
+  "selector": {
+    "pause_after": {
+      "options": {
+        "configured": "As configured",
+        "none": "None"
+      }
+    }
+  }
+}

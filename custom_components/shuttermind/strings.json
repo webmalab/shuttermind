@@ -1,0 +1,375 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shuttermind einrichten",
+        "description": "Legt die Zentrale an. Rollläden und Markisen legst du danach im Panel „Shuttermind“ in der Seitenleiste an."
+      }
+    },
+    "abort": {
+      "already_configured": "Die Shuttermind ist bereits eingerichtet."
+    }
+  },
+  "config_subentries": {
+    "rollladen": {
+      "entry_type": "Rollladen / Markise"
+    }
+  },
+  "issues": {
+    "entitaet_fehlt": {
+      "title": "Shuttermind: {entity} fehlt",
+      "fix_flow": {
+        "step": {
+          "ersetzen": {
+            "title": "Ersatz für {entity} wählen",
+            "description": "Die Entität **{entity}** gibt es in Home Assistant nicht mehr. Shuttermind verwendet sie hier:\n\n{orte}\n\nSolange sie fehlt, wirkt diese Stelle nicht. Wähle eine Ersatz-Entität; sie wird überall eingetragen. Wurde die Entität nur umbenannt, zieht Shuttermind den neuen Namen selbst nach – dieser Hinweis erscheint dann nicht.",
+            "data": {
+              "neu": "Ersatz-Entität"
+            }
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "Die Shuttermind-Zentrale gibt es nicht mehr."
+        }
+      }
+    },
+    "entitaet_deaktiviert": {
+      "title": "Shuttermind: {entity} ist deaktiviert",
+      "fix_flow": {
+        "step": {
+          "ersetzen": {
+            "title": "Ersatz für {entity} wählen",
+            "description": "Die Entität **{entity}** ist in Home Assistant deaktiviert. Shuttermind verwendet sie hier:\n\n{orte}\n\nAktiviere sie wieder (Einstellungen → Entitäten) oder wähle eine Ersatz-Entität, die überall eingetragen wird.",
+            "data": {
+              "neu": "Ersatz-Entität"
+            }
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "Die Shuttermind-Zentrale gibt es nicht mehr."
+        }
+      }
+    },
+    "plausibel": {
+      "title": "Shuttermind: Hinweis zu {rollladen}",
+      "fix_flow": {
+        "step": {
+          "ausblenden": {
+            "title": "Hinweis zu {rollladen}",
+            "description": "{text}\n\nDie Einstellung ist gültig, bewirkt aber vermutlich nicht, was gedacht war. Ändern lässt sie sich im Shuttermind-Panel.\n\nIst sie so gewollt, blende den Hinweis mit der Schaltfläche unten aus. Er erscheint wieder, sobald sich etwas daran ändert; im Panel lässt er sich auch wieder einblenden."
+          }
+        },
+        "abort": {
+          "zentrale_fehlt": "Die Shuttermind-Zentrale gibt es nicht mehr."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "jahreszeit": {
+        "state": {
+          "summer": "Summer",
+          "winter": "Winter"
+        },
+        "name": "Jahreszeit"
+      },
+      "schlummer_latch": {
+        "state": {
+          "set": "set",
+          "clear": "clear"
+        },
+        "name": "Schlummermodus-Zustand"
+      },
+      "status": {
+        "name": "Status"
+      },
+      "aktiver_modus": {
+        "name": "Aktiver Modus"
+      },
+      "fensterzustand": {
+        "name": "Fensterzustand"
+      },
+      "naechste_aenderung": {
+        "name": "Nächste Änderung"
+      },
+      "manuell_bis": {
+        "name": "Manuell bis"
+      },
+      "gesperrt_bis": {
+        "name": "Bedienung gesperrt bis"
+      },
+      "hitzeschutz": {
+        "name": "Hitzeschutz",
+        "state": {
+          "closed": "Closed",
+          "waiting_to_close": "Waiting for delay",
+          "relaxing_soon": "Relaxing soon",
+          "ready": "Ready",
+          "night": "Night",
+          "no_sun": "No sun on window",
+          "shaded": "Sun shaded",
+          "sun_too_low": "Sun too low",
+          "outside_hours": "Outside time window",
+          "no_data": "Data missing"
+        }
+      },
+      "antriebstest": {
+        "name": "Antriebstest",
+        "state": {
+          "ready": "Ready",
+          "running": "Running",
+          "done": "Done",
+          "error": "Error",
+          "aborted": "Aborted",
+          "waiting_for_manual": "Waiting for manual operation",
+          "waiting_for_arrival": "Waiting for “Arrived”"
+        }
+      },
+      "protokoll": {
+        "name": "Protokoll"
+      },
+      "test_bis": {
+        "name": "Test bis"
+      },
+      "hitzeschutz_markise": {
+        "name": "Hitzeschutz",
+        "state": {
+          "closed": "Extended",
+          "waiting_to_close": "Waiting for delay",
+          "relaxing_soon": "Relaxing soon",
+          "ready": "Ready",
+          "night": "Night",
+          "no_sun": "No sun on window",
+          "shaded": "Sun shaded",
+          "sun_too_low": "Sun too low",
+          "outside_hours": "Outside time window",
+          "no_data": "Data missing"
+        }
+      }
+    },
+    "switch": {
+      "automatik": {
+        "name": "Automatik"
+      },
+      "testbetrieb": {
+        "name": "Testbetrieb"
+      },
+      "hitze_aussetzen": {
+        "name": "Hitzeschutz heute aussetzen"
+      },
+      "hauptschalter": {
+        "name": "Hauptschalter"
+      },
+      "gruppe_automatik": {
+        "name": "Automatik"
+      },
+      "gruppe_hitze_aussetzen": {
+        "name": "Hitzeschutz heute aussetzen"
+      }
+    },
+    "button": {
+      "pause_beenden": {
+        "name": "Manuelle Pause beenden"
+      },
+      "sperre_aufheben": {
+        "name": "Bedienungssperre aufheben"
+      },
+      "wetterschutz_aufheben": {
+        "name": "Wetterschutz aufheben"
+      },
+      "reset": {
+        "name": "Zurücksetzen"
+      },
+      "latch_aufheben": {
+        "name": "Schlummermodus aufheben"
+      },
+      "latch_setzen": {
+        "name": "Test: Schlummermodus auslösen"
+      },
+      "reset_alle": {
+        "name": "Alle Rollläden zurücksetzen"
+      },
+      "reset_alle_markisen": {
+        "name": "Alle Markisen zurücksetzen"
+      },
+      "reset_alle_gemischt": {
+        "name": "Alle Rollläden und Markisen zurücksetzen"
+      },
+      "gruppe_auf": {
+        "name": "Alle öffnen"
+      },
+      "gruppe_zu": {
+        "name": "Alle schließen"
+      },
+      "gruppe_stopp": {
+        "name": "Alle stoppen"
+      },
+      "gruppe_pause_beenden": {
+        "name": "Pause bei allen beenden"
+      },
+      "gruppe_reset": {
+        "name": "Alle zurücksetzen"
+      },
+      "gruppe_auf_markisen": {
+        "name": "Alle ausfahren"
+      },
+      "gruppe_zu_markisen": {
+        "name": "Alle einfahren"
+      },
+      "gruppe_latch_aufheben": {
+        "name": "Schlummermodus bei allen aufheben"
+      },
+      "gruppe_wetterschutz_aufheben": {
+        "name": "Wetterschutz bei allen aufheben"
+      },
+      "gruppe_sperre_aufheben": {
+        "name": "Bedienungssperre bei allen aufheben"
+      }
+    },
+    "select": {
+      "pause_art": {
+        "name": "Manuelle Pause endet",
+        "state": {
+          "sun_event": "At the sun event",
+          "next_move": "At the next movement"
+        }
+      },
+      "test_modus": {
+        "name": "Test: Modus festhalten",
+        "state": {
+          "off": "Off (normal automation)"
+        }
+      }
+    },
+    "binary_sensor": {
+      "warnung_hagel": {
+        "name": "Warnung Hagel"
+      },
+      "warnung_sturm": {
+        "name": "Warnung Sturm"
+      },
+      "warnung_gewitter": {
+        "name": "Warnung Gewitter"
+      },
+      "warnung_regen": {
+        "name": "Warnung Starkregen"
+      },
+      "warnung_frost": {
+        "name": "Warnung Frost"
+      },
+      "warnung_glaette": {
+        "name": "Warnung Glätte"
+      },
+      "warnung_schnee": {
+        "name": "Warnung Schnee"
+      },
+      "warnung_hitze": {
+        "name": "Warnung Hitze"
+      },
+      "warnung_uv": {
+        "name": "Warnung UV"
+      }
+    }
+  },
+  "services": {
+    "test_mode": {
+      "name": "Test – Modus festhalten",
+      "description": "Hält einen Modus des Rollladens 30 Minuten lang als aktiv fest, unabhängig von Zeiten und Bedingungen. Der Rollladen fährt wirklich (außer im Testbetrieb). Ohne Modus wird der Test beendet.",
+      "fields": {
+        "mode": {
+          "name": "Modus",
+          "description": "Name oder ID des Modus. Leer beendet den Test."
+        },
+        "position": {
+          "name": "Position",
+          "description": "Optional – überschreibt die Position des Modus (0 bis 100)."
+        }
+      }
+    },
+    "test_set_latch": {
+      "name": "Test – Schlummermodus auslösen",
+      "description": "Löst den Schlummermodus sofort aus, damit sich das Aufheben testen lässt.",
+      "fields": {
+        "position": {
+          "name": "Position",
+          "description": "Optional – sonst die Position aus dem Schlummermodus."
+        }
+      }
+    },
+    "move": {
+      "name": "Fahren",
+      "description": "Fährt Rollläden, Markisen oder eine Gruppe auf eine Position – wie eine Bedienung von Hand (Vorrang von Wetterschutz, Alarm, Fenster und Motorschutz gilt), zählt aber nicht für den Spielschutz. Danach pausiert die Automatik wie eingestellt, für eine eigene Dauer, bis zu einem Zeitpunkt oder gar nicht.",
+      "fields": {
+        "position": {
+          "name": "Position",
+          "description": "0 = zu, 100 = auf."
+        },
+        "pause": {
+          "name": "Pause danach",
+          "description": "„Wie eingestellt“: wie beim Rollladen eingestellt (oder mit Dauer/Ende). „Keine“: die Automatik übernimmt beim nächsten Ereignis wieder."
+        },
+        "duration": {
+          "name": "Dauer der Pause",
+          "description": "Optional – Pause ab jetzt für diese Dauer (statt wie eingestellt)."
+        },
+        "until": {
+          "name": "Pause bis",
+          "description": "Optional – Uhrzeit (nächstes Mal) oder Datum mit Uhrzeit (statt wie eingestellt)."
+        },
+        "reason": {
+          "name": "Grund",
+          "description": "Optional – erscheint im Status und im Protokoll."
+        }
+      }
+    },
+    "pause": {
+      "name": "Pause",
+      "description": "Hält die Automatik an, ohne zu fahren. Braucht einen eingeschalteten Modus „Manuell“.",
+      "fields": {
+        "duration": {
+          "name": "Dauer",
+          "description": "Optional – sonst endet die Pause wie beim Rollladen eingestellt."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Optional – Uhrzeit (nächstes Mal) oder Datum mit Uhrzeit."
+        },
+        "reason": {
+          "name": "Grund",
+          "description": "Optional – erscheint im Status und im Protokoll."
+        }
+      }
+    },
+    "resume": {
+      "name": "Automatik fortsetzen",
+      "description": "Beendet die Pause und fährt sofort auf die berechnete Position."
+    },
+    "set_mode_temporarily": {
+      "name": "Modus zeitweise schalten",
+      "description": "Schaltet einen Modus bis zu einem Zeitpunkt oder für eine Dauer ein oder aus; danach gilt wieder der Zustand von vorher. Schaltet man den Modus zwischendurch selbst, entfällt die Frist. Ziel: Modus-Schalter eines Rollladens oder einer Gruppe (dann für alle Mitglieder).",
+      "fields": {
+        "enabled": {
+          "name": "Einschalten",
+          "description": "Ein (an) oder aus."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Für diese Dauer ab jetzt."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Uhrzeit (nächstes Mal) oder Datum mit Uhrzeit."
+        }
+      }
+    }
+  },
+  "selector": {
+    "pause_after": {
+      "options": {
+        "configured": "Wie eingestellt",
+        "none": "Keine"
+      }
+    }
+  }
+}

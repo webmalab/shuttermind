@@ -1,0 +1,256 @@
+{
+  "name": "Wohnen",
+  "anzeigename": "",
+  "cover": {
+    "entity_id": "cover.buero",
+    "position": null,
+    "stopp": null,
+    "fahrstatus": null,
+    "fahrzeit_auf_s": null,
+    "fahrzeit_zu_s": null,
+    "invertiert": false,
+    "handbedienung": null,
+    "meldeverzoegerung_s": null
+  },
+  "bereich": null,
+  "behangtyp": "rollladen",
+  "standardposition": 100,
+  "testbetrieb": true,
+  "start_wartezeit_s": 60,
+  "mindest_aenderung_prozent": 2,
+  "neustart_korrektur_prozent": 8,
+  "mindest_abstand_s": 5,
+  "motorschutz_min": 10,
+  "reset_umfang": [],
+  "sperr_entity": null,
+  "kontakte": [
+    {
+      "id": "f",
+      "name": "Fenster",
+      "entity_id": "binary_sensor.buero_fenster",
+      "typ": "kontakt"
+    }
+  ],
+  "fensterzustaende": [
+    {
+      "id": "offen",
+      "name": "Offen",
+      "verknuepfung": "und",
+      "bedingungen": [
+        {
+          "kontakt_id": "f",
+          "ist": "offen"
+        }
+      ],
+      "verhalten": {
+        "aktion": "position",
+        "wert": 100
+      }
+    }
+  ],
+  "fenster_entprellung_offen_s": 0,
+  "fenster_entprellung_zu_s": 0,
+  "fenster_standard": {
+    "aktion": "position",
+    "wert": null
+  },
+  "fenster_bei_automatik_aus": true,
+  "modi": [
+    {
+      "id": "manuell",
+      "typ": "manuell",
+      "name": "Manuell",
+      "aktiv": true,
+      "automatik_gesteuert": false,
+      "mindest_abstand_s": null,
+      "fenster_verhalten": {
+        "standard": {
+          "aktion": "standard",
+          "wert": null
+        },
+        "pro_zustand": {}
+      },
+      "einstellungen": {
+        "ende_art": "sonne",
+        "ende_ereignisse": [
+          "sunriseStart",
+          "sunsetEnd"
+        ],
+        "max_stunden": 12,
+        "ende_bei_automatik": true,
+        "wandschalter": [
+          {
+            "id": "w",
+            "name": "Flur",
+            "auf_entity": null,
+            "zu_entity": "event.wohnen_zu"
+          }
+        ],
+        "wandschalter_fahren": true,
+        "nach_latch_s": 60,
+        "spielschutz": {
+          "aktiv": false,
+          "anzahl": 5,
+          "zeitraum_s": 30,
+          "sperre_min": 10
+        }
+      },
+      "symbol": null,
+      "farbe": null
+    },
+    {
+      "id": "hitzeschutz",
+      "typ": "hitzeschutz",
+      "name": "Hitzeschutz",
+      "aktiv": true,
+      "automatik_gesteuert": true,
+      "mindest_abstand_s": null,
+      "fenster_verhalten": {
+        "standard": {
+          "aktion": "standard",
+          "wert": null
+        },
+        "pro_zustand": {
+          "offen": {
+            "aktion": "ignorieren",
+            "wert": null
+          }
+        }
+      },
+      "einstellungen": {
+        "geometrie": {
+          "ausrichtung": null,
+          "neigung": 90,
+          "fensterbreite": 1,
+          "min_einstrahlung": 0.1,
+          "verschattungen": []
+        },
+        "position": 5,
+        "nie_auffahren": true,
+        "innen_temp_entity": "sensor.buero_temp",
+        "schwelle_innen": 22,
+        "schwelle_aussen": 20,
+        "halten_innen": null,
+        "halten_aussen": null,
+        "verzoegerung_zu_min": 5,
+        "verzoegerung_auf_min": 5,
+        "zu_klarheit": 65,
+        "auf_klarheit": 45,
+        "min_hoehe_morgens": 5,
+        "min_hoehe_abends": 5,
+        "aktiv_von": null,
+        "aktiv_bis": null,
+        "lux_entity": null,
+        "aussentemp_entity": null
+      },
+      "symbol": null,
+      "farbe": null
+    },
+    {
+      "id": "zeit",
+      "typ": "zeit",
+      "name": "Zeit",
+      "aktiv": true,
+      "automatik_gesteuert": true,
+      "mindest_abstand_s": null,
+      "fenster_verhalten": {
+        "standard": {
+          "aktion": "standard",
+          "wert": null
+        },
+        "pro_zustand": {}
+      },
+      "einstellungen": {
+        "jahreszeit_modus": "automatisch",
+        "jahreszeit_entitaet": null,
+        "plaene": {
+          "sommer": {
+            "aktiv": false,
+            "zufahren": {
+              "zeitpunkt": {
+                "art": "sonne",
+                "wert": "blueHourDuskStart",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              },
+              "position": null,
+              "alternative_position": null
+            },
+            "auffahren": {
+              "aktiv": false,
+              "zeitpunkt": {
+                "art": "sonne",
+                "wert": "goldenHourDawnEnd",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              },
+              "position": null,
+              "frei": {
+                "art": "gleich",
+                "zeitpunkt": {
+                  "art": "sonne",
+                  "wert": "goldenHourDawnEnd",
+                  "versatz_min": 0,
+                  "fruehestens": null,
+                  "spaetestens": null,
+                  "zufall_min": 0
+                }
+              }
+            },
+            "fenster_verhalten": null,
+            "fenster_verhalten_alternativ": null
+          },
+          "winter": {
+            "aktiv": true,
+            "zufahren": {
+              "zeitpunkt": {
+                "art": "sonne",
+                "wert": "blueHourDuskEnd",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              },
+              "position": 0,
+              "alternative_position": null
+            },
+            "auffahren": {
+              "aktiv": false,
+              "zeitpunkt": {
+                "art": "sonne",
+                "wert": "goldenHourDawnStart",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              },
+              "position": null,
+              "frei": {
+                "art": "gleich",
+                "zeitpunkt": {
+                  "art": "sonne",
+                  "wert": "goldenHourDawnStart",
+                  "versatz_min": 0,
+                  "fruehestens": null,
+                  "spaetestens": null,
+                  "zufall_min": 0
+                }
+              }
+            },
+            "fenster_verhalten": null,
+            "fenster_verhalten_alternativ": null
+          }
+        },
+        "alternative_bedingung": null,
+        "pause_nach_schlummer_latch": true
+      },
+      "symbol": null,
+      "farbe": null
+    }
+  ],
+  "schema_version": 1
+}

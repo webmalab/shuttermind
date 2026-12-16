@@ -1,0 +1,42 @@
+name: Tests
+
+# Läuft bei Push auf main, bei Pull-Requests und von Hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:  # auch von Hand startbar (GitHub: Actions -> Tests -> Run workflow)
+
+jobs:
+  python:
+    name: Python-Tests und Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Abhängigkeiten installieren
+        run: |
+          pip install -r requirements_dev.txt
+          pip install -r requirements_ha.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests (pytest)
+        run: python -m pytest -q
+
+  panel:
+    name: Panel- und Karten-Tests (jsdom)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+      - name: jsdom installieren
+        run: npm install --prefix "$RUNNER_TEMP/js" jsdom@24
+      - name: Tests (node --test)
+        working-directory: frontend_tests
+        env:
+          SHUTTERMIND_JS_MODULES: ${{ runner.temp }}/js/node_modules
+        run: node --test panel.test.mjs zeit_zentrale.test.mjs karten.test.mjs

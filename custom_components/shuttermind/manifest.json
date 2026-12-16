@@ -1,0 +1,15 @@
+{
+  "domain": "shuttermind",
+  "name": "Shuttermind",
+  "after_dependencies": ["frontend", "logbook", "panel_custom", "recorder"],
+  "codeowners": ["@webmalab"],
+  "config_flow": true,
+  "dependencies": ["http", "websocket_api"],
+  "documentation": "https://github.com/webmalab/shuttermind",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/webmalab/shuttermind/issues",
+  "requirements": ["holidays"],
+  "single_config_entry": true,
+  "version": "1.0.0b1"
+}

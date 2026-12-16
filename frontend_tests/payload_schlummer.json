@@ -1,0 +1,107 @@
+{
+  "name": "Kinderzimmer OG",
+  "anzeigename": "",
+  "cover": {
+    "entity_id": "cover.buero",
+    "position": null,
+    "stopp": null,
+    "fahrstatus": null,
+    "fahrzeit_auf_s": null,
+    "fahrzeit_zu_s": null,
+    "invertiert": false,
+    "handbedienung": null,
+    "meldeverzoegerung_s": null
+  },
+  "bereich": null,
+  "behangtyp": "rollladen",
+  "standardposition": 100,
+  "testbetrieb": true,
+  "start_wartezeit_s": 60,
+  "mindest_aenderung_prozent": 2,
+  "neustart_korrektur_prozent": 8,
+  "mindest_abstand_s": 5,
+  "motorschutz_min": 10,
+  "reset_umfang": [],
+  "sperr_entity": null,
+  "kontakte": [],
+  "fensterzustaende": [],
+  "fenster_entprellung_offen_s": 0,
+  "fenster_entprellung_zu_s": 0,
+  "fenster_standard": {
+    "aktion": "position",
+    "wert": null
+  },
+  "fenster_bei_automatik_aus": true,
+  "modi": [
+    {
+      "id": "schlummer",
+      "typ": "schlummer",
+      "name": "Schlummermodus",
+      "aktiv": true,
+      "automatik_gesteuert": true,
+      "mindest_abstand_s": null,
+      "fenster_verhalten": {
+        "standard": {
+          "aktion": "standard",
+          "wert": null
+        },
+        "pro_zustand": {}
+      },
+      "einstellungen": {
+        "jahreszeit_modus": "automatisch",
+        "jahreszeit_entitaet": null,
+        "plaene": {
+          "sommer": {
+            "aktiv": true,
+            "zeitpunkte": [
+              {
+                "art": "sonne",
+                "wert": "nauticalDawn",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              },
+              {
+                "art": "uhrzeit",
+                "wert": "21:15",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              }
+            ],
+            "position": 0
+          },
+          "winter": {
+            "aktiv": true,
+            "zeitpunkte": [
+              {
+                "art": "sonne",
+                "wert": "blueHourDuskEnd",
+                "versatz_min": 0,
+                "fruehestens": null,
+                "spaetestens": null,
+                "zufall_min": 0
+              }
+            ],
+            "position": 10
+          }
+        },
+        "gueltig_bis": "goldenHourDawnEnd",
+        "ende": {
+          "art": "uhrzeit",
+          "wert": "07:30",
+          "versatz_min": 0,
+          "fruehestens": null,
+          "spaetestens": null,
+          "zufall_min": 0
+        },
+        "aufheben_bei_manuell": false
+      },
+      "symbol": null,
+      "farbe": null
+    }
+  ],
+  "schema_version": 1
+}

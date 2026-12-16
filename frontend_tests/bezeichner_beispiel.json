@@ -1,0 +1,104 @@
+{
+  "intern": {
+    "shuttermind_rollladen": "buero",
+    "shuttermind_rolle": "status",
+    "shuttermind_behang": "markise",
+    "ziel_position": 30,
+    "gewinner": "schlaf",
+    "grund": "frei gewählt",
+    "schlummer_latch": "frei",
+    "spur": {
+      "zeit": "gewinner",
+      "status": "ueberstimmt"
+    },
+    "diagnose": [
+      {
+        "id": "zeit",
+        "name": "Zu",
+        "status": "stumm",
+        "text": "auf"
+      }
+    ],
+    "schritte": [
+      "auf",
+      "beobachten"
+    ],
+    "verlauf": {
+      "zu": [
+        {
+          "t": 1.0,
+          "zustand": "closing",
+          "position": 50
+        }
+      ]
+    },
+    "ergebnis": {
+      "vorschlaege": [
+        {
+          "feld": "stopp",
+          "aktuell": "nein",
+          "wert": "ja",
+          "grund": "x"
+        }
+      ]
+    },
+    "protokoll": [
+      {
+        "zeit": "2026-01-01",
+        "ereignis": "gesetzt",
+        "grund": "hand"
+      }
+    ]
+  },
+  "extern": {
+    "shuttermind_cover": "buero",
+    "shuttermind_role": "status",
+    "shuttermind_cover_type": "awning",
+    "target_position": 30,
+    "winner": "schlaf",
+    "reason": "frei gewählt",
+    "slumber_latch": "clear",
+    "trace": {
+      "zeit": "winner",
+      "status": "overruled"
+    },
+    "diagnosis": [
+      {
+        "id": "zeit",
+        "name": "Zu",
+        "status": "silent",
+        "text": "auf"
+      }
+    ],
+    "steps": [
+      "up",
+      "observe"
+    ],
+    "history": {
+      "down": [
+        {
+          "t": 1.0,
+          "state": "closing",
+          "position": 50
+        }
+      ]
+    },
+    "result": {
+      "suggestions": [
+        {
+          "field": "stop",
+          "current": "no",
+          "value": "yes",
+          "reason": "x"
+        }
+      ]
+    },
+    "log": [
+      {
+        "time": "2026-01-01",
+        "event": "set",
+        "reason": "hand"
+      }
+    ]
+  }
+}
