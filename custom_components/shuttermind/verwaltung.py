@@ -74,7 +74,7 @@ BUNDESLAENDER = [
 PANEL_URL = "shuttermind"
 STATIC_URL = "/shuttermind_static"
 _STATISCH = "shuttermind_static_registriert"
-VERSION = "1.0.0b1"
+VERSION = "1.0.0"
 _ORDNER = Path(__file__).parent / "frontend"
 _REGISTRIERT = f"{DOMAIN}_ws_registriert"
 
