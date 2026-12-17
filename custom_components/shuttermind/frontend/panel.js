@@ -4193,7 +4193,7 @@ export class ShuttermindPanel extends HTMLElement {
       ["allgemein", tr("⚙️ Allgemein")],
       ["fenster", tr("🪟 Fenster")],
       ["wandschalter", tr("🔘 Wandschalter")],
-      ["modi", tr("🎛️ Modi ({n})", { n: e.modi.length })],
+      ["modi", tr("🧩 Modi ({n})", { n: e.modi.length })],
       ...(this._entwurfId ? [["testen", tr("🔧 Testen")], ["diagnose", tr("🩺 Diagnose")]] : []),
     ]
       .map(([k, t]) => `<button class="tab ${this._tab === k ? "aktiv" : ""}" data-aktion="tab" data-tab="${k}">${t}</button>`)
@@ -7575,7 +7575,7 @@ export const EN = {
   "Std.": "h",
   "Sek.": "s",
   "Tage": "days",
-  "🎛️ Modi ({n})": "🎛️ Modes ({n})",
+  "🧩 Modi ({n})": "🧩 Modes ({n})",
   "{n} ausgeblendeter Hinweis": "{n} hidden hint",
   "{n} ausgeblendete Hinweise": "{n} hidden hints",
   "Bitte prüfen": "Please check",
@@ -8345,7 +8345,6 @@ export const EN = {
   "Dach (First)": "Roof (ridge)",
   "Horizont (Bereiche)": "Horizon (ranges)",
   "(über Nord)": "(across north)",
-  "🧩 Modi ({n})": "🧩 Modes ({n})",
   "Rollläden in dieser Gruppe": "Roller shutters in this group",
   "{namen} hat schon einen eigenen Modus „{modus}“; beide gelten, die Reihenfolge entscheidet.": "{namen} already has its own “{modus}” mode; both apply, the order decides.",
   "{namen} haben schon einen eigenen Modus „{modus}“; beide gelten, die Reihenfolge entscheidet.": "{namen} already have their own “{modus}” mode; both apply, the order decides.",

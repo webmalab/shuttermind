@@ -1365,3 +1365,92 @@ test("Englische Attribute werden beim Einlesen auf die internen Namen zurückgef
   assert.equal(el._hass.states["sensor.fremd"], states["sensor.fremd"], "fremde Zustände bleiben unberührt");
   assert.deepEqual(Object.keys(el._hass.states), Object.keys(states));
 });
+
+test("Leistung: fremde Entitäten werden je Meldung nur einmal angesehen, nicht je Karte und Rollladen", () => {
+  let gelesen = 0;
+  const fremd = { entity_id: "sensor.fremd", state: "1" };
+  Object.defineProperty(fremd, "attributes", { enumerable: true, get: () => { gelesen += 1; return { friendly_name: "Fremd" }; } });
+  const states = Object.fromEntries([...rollladenStates("buero", "Büro"), ...rollladenStates("bad", "Bad"), ...rollladenStates("kueche", "Küche")]);
+  states["sensor.fremd"] = fremd;
+  const karten = [["shuttermind-karte", { rollladen: "buero" }], ["shuttermind-karte", { rollladen: "bad" }], ["shuttermind-admin-karte", {}]].map(([tag, config]) => {
+    const karte = document.createElement(tag);
+    karte.setConfig(config);
+    document.body.append(karte);
+    return karte;
+  });
+  const hass = { states, user: { id: "u", is_admin: true }, language: "de", callService: async () => {} };
+  for (const karte of karten) karte.hass = hass;
+  assert.ok(gelesen <= 1, `fremde Entität ${gelesen}-mal gelesen`);
+  for (const karte of karten) karte.remove();
+});
+
+test("Leistung: mit der Registry werden fremde Entitäten gar nicht angesehen", () => {
+  let gelesen = 0;
+  const fremd = { entity_id: "sensor.fremd", state: "1" };
+  Object.defineProperty(fremd, "attributes", { enumerable: true, get: () => { gelesen += 1; return {}; } });
+  const eigene = Object.fromEntries(rollladenStates("buero", "Büro"));
+  const entities = Object.fromEntries([...Object.keys(eigene).map((id) => [id, { entity_id: id, platform: "shuttermind" }]), ["sensor.fremd", { entity_id: "sensor.fremd", platform: "mqtt" }]]);
+  const karte = document.createElement("shuttermind-karte");
+  karte.setConfig({ rollladen: "buero" });
+  document.body.append(karte);
+  karte.hass = { states: { ...eigene, "sensor.fremd": fremd }, entities, user: { id: "u", is_admin: true }, language: "de", callService: async () => {} };
+  assert.equal(gelesen, 0);
+  assert.match(karte.shadowRoot.querySelector("ha-card").textContent, /Büro/);
+  karte.remove();
+});
+
+test("Antippen kennzeichnet die Taste sofort; örtliche Aktionen nicht", () => {
+  const karte = document.createElement("shuttermind-karte");
+  karte.setConfig({ rollladen: "buero" });
+  document.body.append(karte);
+  const rufe = [];
+  karte.hass = { states: Object.fromEntries(rollladenStates("buero", "Büro", { position: 50 })), user: { id: "u", is_admin: true }, language: "de", callService: (...a) => { rufe.push(a); return new Promise(() => {}); } };
+  const taste = karte.shadowRoot.querySelector('[data-aktion="zu"]');
+  taste.click();
+  assert.equal(rufe.length, 1);
+  assert.ok(taste.classList.contains("wartet"));
+  assert.equal(taste.getAttribute("aria-busy"), "true");
+  let gekennzeichnet = 0;
+  const original = karte._rueckmeldung.bind(karte);
+  karte._rueckmeldung = () => { gekennzeichnet += 1; original(); };
+  karte.shadowRoot.querySelector('[data-aktion="einstellungen"]').click();
+  assert.equal(gekennzeichnet, 0);
+  karte.remove();
+});
+
+test("Antippen mit „zweimal tippen“: nach dem zweiten Tipp ist die sichtbare Taste gekennzeichnet", () => {
+  const karte = document.createElement("shuttermind-karte");
+  karte.setConfig({ rollladen: "buero", reset_bestaetigen: "tippen", einklappen: false });
+  document.body.append(karte);
+  const rufe = [];
+  karte.hass = { states: Object.fromEntries(rollladenStates("buero", "Büro")), user: { id: "u", is_admin: true }, language: "de", callService: (...a) => { rufe.push(a); return new Promise(() => {}); } };
+  const taste = () => karte.shadowRoot.querySelector('[data-aktion="reset"]');
+  taste().click();
+  assert.equal(rufe.length, 0);
+  taste().click();
+  assert.equal(rufe.length, 1);
+  assert.ok(taste().classList.contains("wartet"));
+  karte.remove();
+});
+
+test("Zwischenspeicher: neue Zustände und eine neue Registry wirken sofort", () => {
+  const eigene = Object.fromEntries(rollladenStates("buero", "Büro", { position: 50 }));
+  const registry = (ids) => Object.fromEntries(ids.map((id) => [id, { entity_id: id, platform: "shuttermind" }]));
+  const karte = document.createElement("shuttermind-karte");
+  karte.setConfig({ rollladen: "buero" });
+  document.body.append(karte);
+  const hass = (states, entities) => ({ states, entities, user: { id: "u", is_admin: true }, language: "de", callService: async () => {} });
+  const text = () => karte.shadowRoot.querySelector("ha-card").textContent;
+  const ohneCover = Object.keys(eigene).filter((id) => id !== "cover.buero");
+  const nur = registry(ohneCover);
+  karte.hass = hass(eigene, nur);
+  assert.doesNotMatch(text(), /50 %/);
+  karte.hass = hass(eigene, registry(Object.keys(eigene))); // gleiche Zustände, neue Registry
+  assert.match(text(), /50 %/);
+  const neu = { ...eigene, "cover.buero": { ...eigene["cover.buero"], attributes: { ...eigene["cover.buero"].attributes, current_position: 20 } } };
+  karte.hass = hass(neu, registry(Object.keys(eigene)));
+  assert.match(text(), /20 %/);
+  karte.hass = hass({ ...neu }, { "sensor.x": { entity_id: "sensor.x" } }); // Registry nennt nichts: alles durchsehen
+  assert.match(text(), /20 %/);
+  karte.remove();
+});

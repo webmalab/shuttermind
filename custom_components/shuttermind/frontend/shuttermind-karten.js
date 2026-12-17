@@ -11,7 +11,7 @@
  * gefunden – es muss also nichts einzeln ausgewählt werden.
  */
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0b1";
 
 // Attribute kommen englisch an; intern rechnet diese Datei mit den deutschen Namen (Tabellen wie logic/bezeichner.py).
 const ATTRIBUTE = {"aktuell": "current", "anzahl": "count", "anzeige": "display", "art": "kind", "auf": "up", "auf2": "up2", "ausloeser": "trigger", "aussentemperatur": "outdoor_temperature", "automatik": "automation", "automatik_gesperrt": "automation_locked", "beobachten": "observe", "blockaden": "blockers", "diagnose": "diagnosis", "durchlaeufe": "runs", "einstrahlung": "irradiance", "einstrahlung_kosinus": "irradiance_cosine", "eintraege": "entries", "ende_grund": "end_reason", "endlage_auf": "end_position_open", "endlage_zu": "end_position_closed", "ereignis": "event", "ergebnis": "result", "erledigt": "completed", "faehrt": "moves", "fahrplan": "schedule", "fahrstatus": "movement_status", "fahrzeit_auf_s": "travel_time_up_s", "fahrzeit_zu_s": "travel_time_down_s", "feld": "field", "fremd": "external", "fremd_hin": "external_out", "fremd_zurueck": "external_back", "gesetzt_um": "set_at", "gesperrt_bis": "locked_until", "gewinner": "winner", "grund": "reason", "hand": "manual", "hand_gemeldet": "manual_reported", "hand_vorrang": "manual_priority", "handbedienung": "manual_detection", "hat_kontakt": "has_contact", "hinweis": "hint", "hinweise": "hints", "innentemperatur": "indoor_temperature", "jahreszeit": "season", "klarheit": "clearness", "lux_klar": "clear_sky_lux", "manuell_bis": "paused_until", "meldeabstand_s": "report_interval_s", "meldeverzoegerung_s": "report_delay_s", "meldungen": "messages", "messwerte": "measurements", "modus": "mode", "nach_pause": "after_pause", "naechste_bewertung": "next_evaluation", "naechste_fahrt": "next_move", "naechste_fahrt_modus": "next_move_mode", "ohne_uhrzeit": "without_time", "phase_dauer_s": "phase_duration_s", "phase_seit": "phase_since", "protokoll": "log", "schlummer_latch": "slumber_latch", "schritte": "steps", "schwelle_auf_lux": "open_threshold_lux", "schwelle_zu_lux": "close_threshold_lux", "sonnenhoehe": "sun_elevation", "sonnenrichtung": "sun_azimuth", "sperre_art": "lock_type", "sperre_blockiert": "lock_blocking", "sperren": "locks", "spruenge": "jumps", "spur": "trace", "stichwort": "keyword", "stopp": "stop", "stoppuhr": "stopwatch", "stufe": "level", "test_bis": "test_until", "testbetrieb": "test_mode", "um": "at", "umfang": "scope", "verbraucht_ab": "used_from", "verlauf": "history", "verschatter": "shading_source", "verschattet": "shaded", "vorbereitung": "preparation", "vorher": "before", "vorschlaege": "suggestions", "warnungen": "warnings", "wartet_auf_ankunft": "waiting_for_arrival", "wartet_auf_hand": "waiting_for_manual", "was": "what", "wert": "value", "wetterschutz": "weather_protection", "zeit": "time", "ziel": "target", "ziel_position": "target_position", "zu": "down", "zu2": "down2", "zugefahren": "closed_by_protection", "zurueck": "back", "zustand": "state", "shuttermind_alte_rolle": "shuttermind_old_role", "shuttermind_an": "shuttermind_on_count", "shuttermind_anzeigename": "shuttermind_display_name", "shuttermind_aus_gruppe": "shuttermind_from_group", "shuttermind_aus_gruppe_name": "shuttermind_from_group_name", "shuttermind_ausblenden": "shuttermind_hidden", "shuttermind_behang": "shuttermind_cover_type", "shuttermind_bis": "shuttermind_until", "shuttermind_farbe": "shuttermind_color", "shuttermind_gesamt": "shuttermind_total", "shuttermind_gruppe": "shuttermind_group", "shuttermind_gruppe_name": "shuttermind_group_name", "shuttermind_im_zeitraum": "shuttermind_in_period", "shuttermind_karte_bestaetigen": "shuttermind_card_confirm", "shuttermind_karte_bestaetigen_art": "shuttermind_card_confirm_kind", "shuttermind_karte_immer": "shuttermind_card_always", "shuttermind_karte_nur_im_zeitraum": "shuttermind_card_only_in_period", "shuttermind_kurz": "shuttermind_short", "shuttermind_mitglieder": "shuttermind_members", "shuttermind_modus": "shuttermind_mode", "shuttermind_modus_name": "shuttermind_mode_name", "shuttermind_namen": "shuttermind_names", "shuttermind_rolle": "shuttermind_role", "shuttermind_rollladen": "shuttermind_cover", "shuttermind_symbol": "shuttermind_icon", "shuttermind_typ": "shuttermind_type", "shuttermind_zuklappen_s": "shuttermind_collapse_s"};
@@ -46,14 +46,55 @@ function zustandIntern(z) {
   }
   return neu;
 }
-/** Sicht auf ``hass.states``, die erst beim Lesen übersetzt. */
+/** Sicht auf ``hass.states``, die erst beim Lesen übersetzt; alle Karten teilen sich dieselbe. */
+const sichten = new WeakMap(); // states -> Sicht
+const rohVon = new WeakMap(); // Sicht -> states
+const gefunden = new WeakMap(); // states -> { registry, liste: Zustände von Shuttermind }
+const eigeneIds = new WeakMap(); // hass.entities -> Kennungen der Integration
 function sichtAuf(states) {
+  let sicht = sichten.get(states);
+  if (!sicht) {
+    sicht = neueSicht(states);
+    sichten.set(states, sicht);
+    rohVon.set(sicht, states);
+  }
+  return sicht;
+}
+/** Nur die Zustände von Shuttermind. Home Assistant meldet jeder Karte jede Änderung im Haus, und jede Karte
+ * fragt mehrfach: deshalb wird je ``states`` nur einmal gesucht, nicht je Karte und Rollladen. */
+function shuttermindZustaende(hass) {
+  const states = hass?.states;
+  if (!states) return [];
+  const roh = rohVon.get(states) || states;
+  const registry = hass.entities;
+  const merk = gefunden.get(roh);
+  if (merk && merk.registry === registry) return merk.liste;
+  const liste = [];
+  for (const k of kennungen(registry) || Object.keys(roh)) {
+    const a = roh[k]?.attributes;
+    if (a && (a.shuttermind_role || a.shuttermind_rolle || a.shuttermind_group || a.shuttermind_gruppe)) liste.push(zustandIntern(roh[k]));
+  }
+  gefunden.set(roh, { registry, liste });
+  return liste;
+}
+/** Kennungen der Entitäten von Shuttermind laut Registry; ``null``, wenn sie keine nennt (dann alles durchsehen). */
+function kennungen(registry) {
+  if (!registry) return null;
+  let ids = eigeneIds.get(registry);
+  if (ids === undefined) {
+    ids = Object.values(registry).filter((e) => e?.platform === "shuttermind").map((e) => e.entity_id);
+    if (!ids.length) ids = null;
+    eigeneIds.set(registry, ids);
+  }
+  return ids;
+}
+function neueSicht(states) {
   const hat = (k) => Object.prototype.hasOwnProperty.call(states, k);
   return new Proxy({}, {
     get: (_, k) => (hat(k) ? zustandIntern(states[k]) : undefined),
     has: (_, k) => hat(k),
-    set: (_, k, v) => { states[k] = v; return true; },
-    deleteProperty: (_, k) => delete states[k],
+    set: (_, k, v) => { states[k] = v; gefunden.delete(states); return true; },
+    deleteProperty: (_, k) => { gefunden.delete(states); return delete states[k]; },
     ownKeys: () => Reflect.ownKeys(states),
     getOwnPropertyDescriptor: (_, k) => (hat(k) ? { configurable: true, enumerable: true, writable: true, value: zustandIntern(states[k]) } : undefined),
   });
@@ -215,7 +256,7 @@ const anzeigeName = (status) => status?.attributes?.shuttermind_anzeigename || e
 
 export function findeRollladen(hass) {
   const liste = [];
-  for (const z of Object.values(hass?.states || {})) {
+  for (const z of shuttermindZustaende(hass)) {
     if (z.attributes?.shuttermind_rolle === "status") {
       const name = anzeigeName(z) || z.entity_id;
       // in Auswahllisten zusätzlich der Name, damit gleiche Anzeigenamen unterscheidbar bleiben
@@ -240,7 +281,7 @@ const jahreszeitText = (z) => `${t("{zeit}-Plan", { zeit: t(istSommer(z) ? "Somm
 /** Entitäten eines Rollladens nach Rolle: {rolle: zustand, modi: [{modus, zustand}]} */
 export function entitaetenVon(hass, rollladenId) {
   const ergebnis = { modi: [] };
-  for (const z of Object.values(hass?.states || {})) {
+  for (const z of shuttermindZustaende(hass)) {
     const a = z.attributes || {};
     if (a.shuttermind_rollladen !== rollladenId || !a.shuttermind_rolle) continue;
     if (a.shuttermind_rolle.startsWith("modus_")) ergebnis.modi.push({ modus: a.shuttermind_modus || a.shuttermind_rolle.slice(6), zustand: z });
@@ -251,12 +292,15 @@ export function entitaetenVon(hass, rollladenId) {
 
 function zentraleEntitaeten(hass) {
   const ergebnis = {};
-  for (const z of Object.values(hass?.states || {})) {
+  for (const z of shuttermindZustaende(hass)) {
     const rolle = z.attributes?.shuttermind_rolle;
     if (rolle === "hauptschalter" || rolle === "reset_alle") ergebnis[rolle] = z;
   }
   return ergebnis;
 }
+
+/** Woran eine Taste nach dem Neuzeichnen wiederzuerkennen ist. */
+const tastenKennung = (el) => JSON.stringify(["data-aktion", "data-entity", "data-rolle", "data-id", "data-name", "data-wert"].map((a) => el.getAttribute(a)));
 
 function esc(text) {
   return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -394,6 +438,9 @@ function feldText(feld) {
 // --- Gemeinsame Basis ---------------------------------------------------------------------------------------
 
 const STIL = `
+  .wartet { animation: wartet 0.9s ease-in-out infinite; }
+  @keyframes wartet { 0%, 100% { opacity: 0.75; } 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .wartet { animation: none; opacity: 0.5; } }
   :host { display: block; }
   ha-card { padding: 12px; }
   .kopf { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
@@ -531,6 +578,7 @@ const KACHEL = {
 
 const ZUKLAPPEN_STANDARD_S = 60;
 const LANGDRUCK_MS = 500;
+const WARTET_MS = 5000; // so lange höchstens bleibt eine angetippte Taste gekennzeichnet
 const ZEITWEISE_STUNDEN = [1, 2, 4];
 
 /** Modus auf Zeit (Dienst „set_mode_temporarily“): „ bis 18:00 Uhr“, danach gilt wieder der Zustand von vorher. */
@@ -1074,6 +1122,7 @@ class KartenBasis extends HTMLElement {
   }
 
   _dienst(domain, dienst, daten) {
+    this._rueckmeldung();
     return this._hass.callService(domain, dienst, daten);
   }
 
@@ -1081,6 +1130,7 @@ class KartenBasis extends HTMLElement {
   // in der Karte statt als Fehler-Hinweis unten am Bildschirm; sie verschwindet nach 10 s.
   _bedienen(dienst, daten) {
     this._setzeMeldung(null);
+    this._rueckmeldung();
     return Promise.resolve(this._hass.callService("cover", dienst, daten, undefined, false))
       .catch((fehler) => this._setzeMeldung(fehler?.message || String(fehler)));
   }
@@ -1139,10 +1189,35 @@ class KartenBasis extends HTMLElement {
       this._zeichne();
       return;
     }
+    const taste = tastenKennung(el);
     if (this._ersterTipp(el)) return;
     const frage = el.getAttribute("data-dialog");
     if (frage && typeof window !== "undefined" && window.confirm && !window.confirm(frage)) return;
-    this._aktion(el.getAttribute("data-aktion"), el);
+    // Der zweite Tipp zeichnet neu: gekennzeichnet wird die Taste, die jetzt in der Karte steht
+    this._angetippt = el.isConnected ? el : this._findeTaste(taste) || el;
+    try {
+      this._aktion(el.getAttribute("data-aktion"), el);
+    } finally {
+      this._angetippt = null;
+    }
+  }
+
+  _findeTaste(kennung) {
+    return [...this.shadowRoot.querySelectorAll("[data-aktion]")].find((el) => tastenKennung(el) === kennung);
+  }
+
+  /** Die angetippte Taste sofort kennzeichnen, ohne auf Home Assistant zu warten. Das nächste Zeichnen (der neue
+   * Zustand) räumt die Kennzeichnung weg; ändert sich nichts, verschwindet sie nach ein paar Sekunden. */
+  _rueckmeldung() {
+    const el = this._angetippt;
+    if (!el) return;
+    el.classList.add("wartet");
+    el.setAttribute("aria-busy", "true");
+    clearTimeout(el._wartetUhr);
+    el._wartetUhr = setTimeout(() => {
+      el.classList.remove("wartet");
+      el.removeAttribute("aria-busy");
+    }, WARTET_MS);
   }
 
   _jahreszeitGrund(z) {
@@ -1556,7 +1631,7 @@ export class ShuttermindAdminKarte extends KartenBasis {
 /** Alle Gruppen, die Shuttermind bereitstellt: id -> {id, name, mitglieder, entitaeten: Rolle -> Zustand}. */
 export function findeGruppen(hass) {
   const gruppen = {};
-  for (const z of Object.values(hass?.states || {})) {
+  for (const z of shuttermindZustaende(hass)) {
     const a = z.attributes || {};
     if (!a.shuttermind_gruppe) continue;
     const g = (gruppen[a.shuttermind_gruppe] ||= { id: a.shuttermind_gruppe, name: a.shuttermind_gruppe_name || a.shuttermind_gruppe, mitglieder: a.shuttermind_mitglieder || [], entitaeten: {}, modi: [] });
