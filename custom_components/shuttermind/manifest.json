@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/webmalab/shuttermind/issues",
   "requirements": ["holidays"],
   "single_config_entry": true,
-  "version": "1.1.0"
+  "version": "1.2.0b1"
 }
