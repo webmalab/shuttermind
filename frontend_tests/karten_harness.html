@@ -36,7 +36,7 @@
     return [
       z(`sensor.${id}_status`, o.status || "Geschlossen (Schlummermodus), bleibt zu bis zum Öffnen", a("status", { friendly_name: `${name} Status` })),
       z(`switch.${id}_automatik`, "on", a("automatik", { friendly_name: `${name} Automatik` })),
-      z(`switch.${id}_testbetrieb`, o.test ? "on" : "off", a("testbetrieb", { friendly_name: `${name} Testbetrieb` })),
+      z(`switch.${id}_testbetrieb`, o.test ? "on" : "off", a("testbetrieb", { friendly_name: `${name} Probebetrieb` })),
       z(`switch.${id}_modus_zeit`, "on", a("modus_zeit", { shuttermind_modus: "zeit", shuttermind_symbol: "mdi:sun-clock", shuttermind_farbe: "#4caf50", friendly_name: `${name} Sonnenautomatik` })),
       z(`switch.${id}_modus_schlummer`, "on", a("modus_schlummer", { shuttermind_modus: "schlummer", shuttermind_symbol: "mdi:human-male-child", shuttermind_farbe: "#ff9800", friendly_name: `${name} Kinderautomatik` })),
       z(`switch.${id}_modus_hitze`, "on", a("modus_hitze", { shuttermind_modus: "hitze", shuttermind_symbol: "mdi:sun-thermometer", shuttermind_farbe: "#e53935", friendly_name: `${name} Hitzeschutz` })),
@@ -59,7 +59,7 @@
     ];
   };
   const states0 = Object.fromEntries([
-    ...raum("schlummerzimmer", "Kinderzimmer OG", { manuell: true, gesperrt: true }),
+    ...raum("schlummerzimmer", "Kinderzimmer OG", { manuell: true, gesperrt: true, status: "Pause: manuell" }),
     ...raum("buero", "Büro OG", { zustand: "open", pos: 100, status: "100 %: Zeit: Auffahren seit 28.11. 08:35", testfunktion: true }),
     ...raum("kueche", "Küche EG", { zustand: "open", pos: 60, test: true, manuell: true, status: "Pause: manuell", testfunktion: true, testLaeuft: true }),
     z("switch.shuttermind_hauptschalter", "on", { shuttermind_rolle: "hauptschalter" }),

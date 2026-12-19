@@ -117,7 +117,7 @@
         }
       },
       "antriebstest": {
-        "name": "Drive test",
+        "name": "Measurement run",
         "state": {
           "ready": "Ready",
           "running": "Running",
@@ -155,7 +155,7 @@
         "name": "Automation"
       },
       "testbetrieb": {
-        "name": "Test mode"
+        "name": "Trial mode"
       },
       "hitze_aussetzen": {
         "name": "Suspend heat protection today"
@@ -277,7 +277,7 @@
   "services": {
     "test_mode": {
       "name": "Test – hold mode",
-      "description": "Holds one mode of the roller shutter active for 30 minutes, regardless of times and conditions. The roller shutter really moves (except in test mode). Without a mode the test ends.",
+      "description": "Holds one mode of the roller shutter active for 30 minutes, regardless of times and conditions. The roller shutter really moves (except in trial mode). Without a mode the test ends.",
       "fields": {
         "mode": {
           "name": "Mode",

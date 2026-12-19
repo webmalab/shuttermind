@@ -1,4 +1,4 @@
-"""Antriebstest: eine Testfahrt, aus der Shuttermind die Einstellungen des Antriebs vorschlägt.
+"""Messfahrt: eine Testfahrt, aus der Shuttermind die Einstellungen des Antriebs vorschlägt.
 
 Ablauf:
 1. **Vorbereitung:** steht der Rollladen nicht ganz offen, fährt er zuerst ganz auf.
@@ -579,7 +579,7 @@ class Antriebstest:
             if alt is None or abs(alt - neu) > alt * ABWEICHUNG_FAHRZEIT:
                 vorschlag(feld, neu, tr("{name}: {laengste}{wert} s {arten}, mit Puffer {neu} s.", name=name, laengste=laengste, wert=f"{wert:g}", arten=arten[feld], neu=neu))
         if not fahrstatus and fz_zu is None and fz_auf is None and zu and zu.angekommen_s is not None:
-            hinweis("fahrzeit", tr("Ohne Zwischenmeldungen lässt sich die Fahrzeit nicht ablesen: bitte den Antriebstest „Nur Fahrzeiten“ mit Stoppuhr durchführen."))
+            hinweis("fahrzeit", tr("Ohne Zwischenmeldungen lässt sich die Fahrzeit nicht ablesen: bitte die Messfahrt „Nur Fahrzeiten“ mit Stoppuhr durchführen."))
         elif self._fahrzeit_obergrenze:
             hinweis("fahrzeit", tr("Der Antrieb meldet je Fahrt nur einmal: Die Fahrzeit ist eine Obergrenze. Genauer geht es mit „Nur Fahrzeiten“ und Stoppuhr."))
         # Endlagen
@@ -633,7 +633,7 @@ class Antriebstest:
             vorschlag("handbedienung", "befehle",
                       tr("Die Bedienung von Hand wurde nicht gemeldet; Shuttermind erkennt sie nur an Befehlen in Home Assistant."))
         elif e.get("handbedienung") is None and self.umfang == "komplett":
-            hinweis("hand", tr("Die Handbedienung wurde nicht getestet: „Handbedienung erkennen an“ bitte selbst einstellen oder den Test mit „von Hand fahren“ bzw. „keine Bedienung am Rollladen“ wiederholen."))
+            hinweis("hand", tr("Die Handbedienung wurde nicht getestet: „Wie wird dieser Rollladen bedient?“ bitte selbst einstellen oder den Test mit „von Hand fahren“ bzw. „keine Bedienung am Rollladen“ wiederholen."))
         return {
             "fahrstatus": fahrstatus,
             "meldeabstand_s": abstand,

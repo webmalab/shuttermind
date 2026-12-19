@@ -1,5 +1,5 @@
 # ruff: noqa: F811
-"""Symbole und Farben der Modi: Standard immer gleich, frei waehlbar nur bei Begrenzer und Sonderzeitraum."""
+"""Symbole und Farben der Modi: Standard immer gleich, frei waehlbar nur bei Grenze/Sperre und Sonderzeitraum."""
 from custom_components.shuttermind.logic.bezeichner import attribute_intern
 from custom_components.shuttermind.logic.modell import Rollladen
 from custom_components.shuttermind.logic.symbole import (

@@ -33,7 +33,7 @@ STATUS_TEXT = {
     "gewinner": "gewinnt", "ueberstimmt": "überstimmt", "inaktiv": "inaktiv", "stumm": "stumm",
     "fenster": "Fenster", "grenzen": "Grenzen", "sperre": "Sperre", "wartet": "wartet",
 }
-_FAEHIGKEIT = {"ja": "ja", "nein": "nein", "rueckmeldung": "Rückmeldungen des Antriebs", "befehle": "Befehlen in Home Assistant"}
+_FAEHIGKEIT = {"ja": "ja", "nein": "nein", "rueckmeldung": "Auch am Antrieb selbst", "befehle": "Nur über Home Assistant"}
 
 
 def _zone(hass: HomeAssistant) -> ZoneInfo:
@@ -79,7 +79,7 @@ def _grenze(entry: ConfigEntry) -> float:
 
 
 def rollladen_bericht(hass: HomeAssistant, entry: ConfigEntry, k: Any) -> dict[str, Any]:
-    """Bericht eines Rollladens: Auffälligkeiten, Stand, Modi, Fahrverhalten, Entitäten, Protokoll."""
+    """Bericht eines Rollladens: Auffälligkeiten, Stand, Modi, Antriebswerte, Entitäten, Protokoll."""
     from .reparaturen import sichtbare_hinweise
     from .verwaltung import VERSION
 
@@ -125,7 +125,7 @@ def rollladen_bericht(hass: HomeAssistant, entry: ConfigEntry, k: Any) -> dict[s
         tr("Zustand des Antriebs"): cover_zustand.state if cover_zustand is not None else None,
         tr("Fahrplan"): k.fahrplan.grund if k.fahrplan else None,
         tr("Automatik"): k.automatik_an,
-        tr("Testbetrieb"): k.testbetrieb,
+        tr("Probebetrieb"): k.testbetrieb,
     }
     fahrverhalten = {
         tr("Fahrzeit auf"): f"{c.fahrzeit_auf_s:g} s" if c.fahrzeit_auf_s else None,

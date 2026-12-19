@@ -59,7 +59,7 @@ async def start(hass, freezer):
             domain=DOMAIN, title="Shuttermind", data={},
             options={
                 "lux_entity": LUX, "aussentemperatur_entity": AUSSEN,
-                "mindestabstand_global_s": 0, **(optionen or {}),
+                "mindestabstand_global_s": 0, "stopp_probe_prozent": 0, **(optionen or {}),
             },
             subentries_data=[ConfigSubentryData(
                 data=daten or _daten(), subentry_type=SUBENTRY_ROLLLADEN, title="Büro OG",

@@ -11,7 +11,7 @@
  * gefunden – es muss also nichts einzeln ausgewählt werden.
  */
 
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 
 // Attribute kommen englisch an; intern rechnet diese Datei mit den deutschen Namen (Tabellen wie logic/bezeichner.py).
 const ATTRIBUTE = {"aktuell": "current", "anzahl": "count", "anzeige": "display", "art": "kind", "auf": "up", "auf2": "up2", "ausloeser": "trigger", "aussentemperatur": "outdoor_temperature", "automatik": "automation", "automatik_gesperrt": "automation_locked", "beobachten": "observe", "blockaden": "blockers", "diagnose": "diagnosis", "durchlaeufe": "runs", "einstrahlung": "irradiance", "einstrahlung_kosinus": "irradiance_cosine", "eintraege": "entries", "ende_grund": "end_reason", "endlage_auf": "end_position_open", "endlage_zu": "end_position_closed", "ereignis": "event", "ergebnis": "result", "erledigt": "completed", "faehrt": "moves", "fahrplan": "schedule", "fahrstatus": "movement_status", "fahrzeit_auf_s": "travel_time_up_s", "fahrzeit_zu_s": "travel_time_down_s", "feld": "field", "fremd": "external", "fremd_hin": "external_out", "fremd_zurueck": "external_back", "gesetzt_um": "set_at", "gesperrt_bis": "locked_until", "gewinner": "winner", "grund": "reason", "hand": "manual", "hand_gemeldet": "manual_reported", "hand_vorrang": "manual_priority", "handbedienung": "manual_detection", "hat_kontakt": "has_contact", "hinweis": "hint", "hinweise": "hints", "innentemperatur": "indoor_temperature", "jahreszeit": "season", "klarheit": "clearness", "lux_klar": "clear_sky_lux", "manuell_bis": "paused_until", "meldeabstand_s": "report_interval_s", "meldeverzoegerung_s": "report_delay_s", "meldungen": "messages", "messwerte": "measurements", "modus": "mode", "nach_pause": "after_pause", "naechste_bewertung": "next_evaluation", "naechste_fahrt": "next_move", "naechste_fahrt_modus": "next_move_mode", "ohne_uhrzeit": "without_time", "phase_dauer_s": "phase_duration_s", "phase_seit": "phase_since", "protokoll": "log", "schlummer_latch": "slumber_latch", "schritte": "steps", "schwelle_auf_lux": "open_threshold_lux", "schwelle_zu_lux": "close_threshold_lux", "sonnenhoehe": "sun_elevation", "sonnenrichtung": "sun_azimuth", "sperre_art": "lock_type", "sperre_blockiert": "lock_blocking", "sperren": "locks", "spruenge": "jumps", "spur": "trace", "stichwort": "keyword", "stopp": "stop", "stoppuhr": "stopwatch", "stufe": "level", "test_bis": "test_until", "testbetrieb": "test_mode", "um": "at", "umfang": "scope", "verbraucht_ab": "used_from", "verlauf": "history", "verschatter": "shading_source", "verschattet": "shaded", "vorbereitung": "preparation", "vorher": "before", "vorschlaege": "suggestions", "warnungen": "warnings", "wartet_auf_ankunft": "waiting_for_arrival", "wartet_auf_hand": "waiting_for_manual", "was": "what", "wert": "value", "wetterschutz": "weather_protection", "zeit": "time", "ziel": "target", "ziel_position": "target_position", "zu": "down", "zu2": "down2", "zugefahren": "closed_by_protection", "zurueck": "back", "zustand": "state", "shuttermind_alte_rolle": "shuttermind_old_role", "shuttermind_an": "shuttermind_on_count", "shuttermind_anzeigename": "shuttermind_display_name", "shuttermind_aus_gruppe": "shuttermind_from_group", "shuttermind_aus_gruppe_name": "shuttermind_from_group_name", "shuttermind_ausblenden": "shuttermind_hidden", "shuttermind_behang": "shuttermind_cover_type", "shuttermind_bis": "shuttermind_until", "shuttermind_farbe": "shuttermind_color", "shuttermind_gesamt": "shuttermind_total", "shuttermind_gruppe": "shuttermind_group", "shuttermind_gruppe_name": "shuttermind_group_name", "shuttermind_im_zeitraum": "shuttermind_in_period", "shuttermind_karte_bestaetigen": "shuttermind_card_confirm", "shuttermind_karte_bestaetigen_art": "shuttermind_card_confirm_kind", "shuttermind_karte_immer": "shuttermind_card_always", "shuttermind_karte_nur_im_zeitraum": "shuttermind_card_only_in_period", "shuttermind_kurz": "shuttermind_short", "shuttermind_mitglieder": "shuttermind_members", "shuttermind_modus": "shuttermind_mode", "shuttermind_modus_name": "shuttermind_mode_name", "shuttermind_namen": "shuttermind_names", "shuttermind_rolle": "shuttermind_role", "shuttermind_rollladen": "shuttermind_cover", "shuttermind_symbol": "shuttermind_icon", "shuttermind_typ": "shuttermind_type", "shuttermind_zuklappen_s": "shuttermind_collapse_s"};
@@ -204,7 +204,7 @@ export const EINZEL_BEREICHE = [
   ["hitze_aussetzen", "Kachel „Hitzeschutz heute aussetzen“ (nur solange er wirkt)"],
   ["fenster", "Fensterzustand"],
   ["automatik", "Kachel „Automatik“"],
-  ["testbetrieb", "Kachel „Testbetrieb“"],
+  ["testbetrieb", "Kachel „Probebetrieb“"],
   ["modi", "Kacheln der Modi"],
   ["pause_art", "Kachel „Pause endet“"],
   ["reset", "Kachel „Zurücksetzen“"],
@@ -424,7 +424,7 @@ const FELD_TEXT = {
   rollladen_nur: "Nur diese Rollläden zeigen (leer = alle)",
   liste_status: "In der Liste: Status zeigen",
   liste_automatik: "In der Liste: Schalter „Automatik“",
-  liste_testbetrieb: "In der Liste: Schalter „Testbetrieb“",
+  liste_testbetrieb: "In der Liste: Schalter „Probebetrieb“",
   liste_reset: "In der Liste: Knopf „Zurücksetzen“",
   liste_test: "In der Liste: Testfunktionen (Modus festhalten, Schlummermodus auslösen)",
 };
@@ -1433,7 +1433,7 @@ export class ShuttermindKarte extends KartenBasis {
       return `<button class="kachel ${z.state === "on" ? "an" : ""}${b.klasse}${gr.klasse}" data-aktion="schalter" data-entity="${esc(z.entity_id)}"${zeitweise ? " data-zeitweise" : ""}${gr.titel} ${b.attribut} ${verfuegbar(z) ? "" : "disabled"}>${ICON(icon, z.state === "on" ? farbe : "")}<span>${kachelName(name)}<div class="wert">${b.wert || `${t(z.state === "on" ? "Ein" : z.state === "off" ? "Aus" : "Nicht verfügbar")}${fristText(z)}`}</div>${gr.zeile}</span></button>`;
     };
     if (this._zeigt("automatik") && e.automatik) kacheln.push(schalter(e.automatik, t("Automatik"), KACHEL.automatik));
-    if (this._zeigt("testbetrieb") && e.testbetrieb) kacheln.push(schalter(e.testbetrieb, t("Testbetrieb"), KACHEL.testbetrieb));
+    if (this._zeigt("testbetrieb") && e.testbetrieb) kacheln.push(schalter(e.testbetrieb, t("Probebetrieb"), KACHEL.testbetrieb));
     if (this._zeigt("hitze_aussetzen") && e.hitze_aussetzen && verfuegbar(e.hitze_aussetzen)) {
       immer.push(schalter(e.hitze_aussetzen, t("Hitzeschutz aussetzen"), ["mdi:sun-thermometer-outline", ""]));
     }
@@ -1466,7 +1466,7 @@ export class ShuttermindKarte extends KartenBasis {
     // Testbereich: nur auf ausdrücklichen Wunsch (der Rollladen fährt dabei wirklich)
     if (this._config.test_anzeigen === true) {
       const test = this._htmlTest(e);
-      if (test) teile.push(`<div class="testbereich">${test}<div class="hinweis warn">🔧 ${t("Der Rollladen fährt wirklich (außer im Testbetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.")}</div></div>`);
+      if (test) teile.push(`<div class="testbereich">${test}<div class="hinweis warn">🔧 ${t("Der Rollladen fährt wirklich (außer im Probebetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.")}</div></div>`);
     }
     if (!zahn && !teile.slice(1).join("")) teile.push(`<div class="leer">${t("Alle Bereiche sind für dich ausgeblendet.")}</div>`);
     return teile.join("");
@@ -1594,12 +1594,12 @@ export class ShuttermindAdminKarte extends KartenBasis {
         const marke = ` data-behang="${istMarkise(this._hass, r.id) ? "markise" : "rollladen"}"`;
         return `<tr${marke}><td><b>${esc(r.name)}</b>${jahreszeitZeichen(e.jahreszeit)}${this._jahreszeitGrund(e.jahreszeit)}${c.liste_status && e.status ? `<div class="klein">${esc(e.status.state)}</div>` : ""}${verfuegbar(e.manuell_bis) ? `<div class="klein">✋ ${esc(e.manuell_bis.attributes?.naechste_fahrt ? t("Pause bis ca. {zeit} (nächste Fahrt)", { zeit: uhrzeit(e.manuell_bis.attributes.naechste_fahrt) }) : t("Pause bis {zeit}", { zeit: uhrzeit(e.manuell_bis.state) }))}</div>` : ""}${verfuegbar(e.gesperrt_bis) ? `<div class="klein">🔒 ${esc(t("gesperrt bis {zeit}", { zeit: uhrzeit(e.gesperrt_bis.state) }))}</div>` : ""}${e.status?.attributes?.wetterschutz ? `<div class="klein">🌪️ ${t("Wetterschutz")}</div>` : ""}</td>
           ${c.liste_automatik ? `<td>${knopf(e.automatik, "schalter", t("Automatik"))}</td>` : ""}
-          ${c.liste_testbetrieb ? `<td>${knopf(e.testbetrieb, "schalter", t("Testbetrieb"))}</td>` : ""}
+          ${c.liste_testbetrieb ? `<td>${knopf(e.testbetrieb, "schalter", t("Probebetrieb"))}</td>` : ""}
           ${c.liste_reset ? `<td>${e.reset ? `<button class="${rt.klasse.trim()}" ${rt.attribut} data-aktion="reset" data-entity="${esc(e.reset.entity_id)}" data-name="${esc(r.name)}">${rt.wartet ? t("Nochmal tippen") : t("Zurücksetzen")}</button>` : ""}</td>` : ""}</tr>${test ? `<tr class="testzeile"${marke}><td class="testzelle" colspan="${spaltenZahl}">${test}</td></tr>` : ""}`;
       });
-      const kopf = `<tr><th>${t("Rollladen")}</th>${c.liste_automatik ? `<th>${t("Automatik")}</th>` : ""}${c.liste_testbetrieb ? `<th>${t("Testbetrieb")}</th>` : ""}${c.liste_reset ? "<th></th>" : ""}</tr>`;
+      const kopf = `<tr><th>${t("Rollladen")}</th>${c.liste_automatik ? `<th>${t("Automatik")}</th>` : ""}${c.liste_testbetrieb ? `<th>${t("Probebetrieb")}</th>` : ""}${c.liste_reset ? "<th></th>" : ""}</tr>`;
       teile.push(zeilen.length ? `<div class="tabelle liste"><table>${kopf}${zeilen.join("")}</table></div>` : `<div class="leer">${t("Keine Rollläden gefunden.")}</div>`);
-      if (c.liste_test && zeilen.length) teile.push(`<div class="hinweis warn">🔧 ${t("Testfunktion: Der Rollladen fährt wirklich (außer im Testbetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.")}</div>`);
+      if (c.liste_test && zeilen.length) teile.push(`<div class="hinweis warn">🔧 ${t("Testfunktion: Der Rollladen fährt wirklich (außer im Probebetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.")}</div>`);
     }
     if (teile.length === 1) teile.push(`<div class="leer">${t("Alle Bereiche sind für dich ausgeblendet.")}</div>`);
     return teile.join("");
@@ -1996,7 +1996,7 @@ export const EN = {
   "Kachel „Hitzeschutz heute aussetzen“ (nur solange er wirkt)": "Tile “Suspend heat protection today” (only while active)",
   "Fensterzustand": "Window state",
   "Kachel „Automatik“": "Tile “Automation”",
-  "Kachel „Testbetrieb“": "Tile “Test mode”",
+  "Kachel „Probebetrieb“": "Tile “Trial mode”",
   "Kacheln der Modi": "Mode tiles",
   "Kachel „Pause endet“": "Tile “Pause ends”",
   "Kachel „Zurücksetzen“": "Tile “Reset”",
@@ -2026,7 +2026,7 @@ export const EN = {
   "Nur diese Rollläden zeigen (leer = alle)": "Show only these roller shutters (empty = all)",
   "In der Liste: Status zeigen": "In the list: show status",
   "In der Liste: Schalter „Automatik“": "In the list: switch “Automation”",
-  "In der Liste: Schalter „Testbetrieb“": "In the list: switch “Test mode”",
+  "In der Liste: Schalter „Probebetrieb“": "In the list: switch “Trial mode”",
   "In der Liste: Knopf „Zurücksetzen“": "In the list: button “Reset”",
   "In der Liste: Testfunktionen (Modus festhalten, Schlummermodus auslösen)": "In the list: test functions (hold a mode, trigger slumber mode)",
   "{pos} % ausgefahren": "{pos} % extended",
@@ -2096,13 +2096,13 @@ export const EN = {
   "Ein": "On",
   "Aus": "Off",
   "Automatik": "Automation",
-  "Testbetrieb": "Test mode",
+  "Probebetrieb": "Trial mode",
   "Hitzeschutz aussetzen": "Suspend heat protection",
   "Wann endet eine manuelle Pause? Antippen wechselt.": "When does a manual pause end? Tap to change.",
   "Pause endet": "Pause ends",
   "Zurücksetzen": "Reset",
   "Nochmal tippen": "Tap again",
-  "Der Rollladen fährt wirklich (außer im Testbetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.": "The roller shutter really moves (except in test mode). A held mode ends automatically after 30 minutes.",
+  "Der Rollladen fährt wirklich (außer im Probebetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.": "The roller shutter really moves (except in trial mode). A held mode ends automatically after 30 minutes.",
   "Alle Bereiche sind für dich ausgeblendet.": "All sections are hidden for you.",
   "Wetterschutz für „{name}“ aufheben? Der Rollladen fährt dann wieder normal, auch wenn das Unwetter noch da ist. Der Schutz greift erst beim nächsten Ereignis wieder.": "Lift weather protection for “{name}”? The roller shutter then moves normally again, even if the storm is still there. The protection applies again at the next event.",
   "„{name}“ zurücksetzen? Gemerkte Zustände (Pause, Sperre, Fensterzeiten) werden vergessen; Einstellungen und Schalter bleiben.": "Reset “{name}”? Remembered states (pause, lock, window times) are forgotten; settings and switches stay.",
@@ -2115,7 +2115,7 @@ export const EN = {
   "Pause bis {zeit}": "Pause until {zeit}",
   "gesperrt bis {zeit}": "locked until {zeit}",
   "Keine Rollläden gefunden.": "No roller shutters found.",
-  "Testfunktion: Der Rollladen fährt wirklich (außer im Testbetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.": "Test function: the roller shutter really moves (except in test mode). A held mode ends automatically after 30 minutes.",
+  "Testfunktion: Der Rollladen fährt wirklich (außer im Probebetrieb). Ein festgehaltener Modus endet automatisch nach 30 Minuten.": "Test function: the roller shutter really moves (except in trial mode). A held mode ends automatically after 30 minutes.",
   "„{name}“ zurücksetzen?": "Reset “{name}”?",
   "ALLE Rollläden zurücksetzen? Gemerkte Zustände (Pause, Sperre, Fensterzeiten) werden vergessen; Einstellungen und Schalter bleiben.": "Reset ALL roller shutters? Remembered states (pause, lock, window times) are forgotten; settings and switches stay.",
   "✋ Manuelle Pause": "✋ Manual pause",

@@ -136,7 +136,7 @@ async def start(hass, freezer):
         freezer.move_to(datetime(2026, 11, 27, 14, 0, tzinfo=TZ))
         hass.states.async_set(COVER, "open", {"current_position": 100, "supported_features": 15})
         eintrag = MockConfigEntry(
-            domain=DOMAIN, title="Shuttermind", data={}, options={"mindestabstand_global_s": 0},
+            domain=DOMAIN, title="Shuttermind", data={}, options={"mindestabstand_global_s": 0, "stopp_probe_prozent": 0},
             subentries_data=[ConfigSubentryData(
                 data=daten, subentry_type=SUBENTRY_ROLLLADEN, title="Büro OG",
                 subentry_id="buero", unique_id="buero",

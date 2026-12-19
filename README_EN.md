@@ -18,7 +18,7 @@ Every roller shutter has a list of **modes**. If several want something differen
 | Time | Close and open by clock time, sun event or brightness, separately for summer and winter. |
 | Special period | Different behaviour during a period, e.g. vacation. |
 | Slumber | Closes and stays closed until someone opens it or lifts the mode. |
-| Limiter | Minimum, maximum or fixed position under a condition, e.g. during a nap. |
+| Limit/lock | Minimum, maximum or fixed position under a condition, e.g. during a nap. |
 | Heat protection | Shades by brightness, temperature and sun position, including overhangs and horizon. |
 | Weather protection | Reacts to weather warnings or your own sensors. |
 
@@ -56,6 +56,12 @@ Copy `custom_components/shuttermind/` to `<config>/custom_components/` and resta
 
 ## How it looks
 
+You add new roller shutters with the **setup assistant**: it asks step by step about the drive, windows and modes and creates the shutter in trial mode.
+
+![Setup assistant: first step](bilder/en/seiten/assistent-start-1.png)
+
+*The first step of the assistant: start empty or copy an existing shutter as a template. Questions about drive, window, time, heat protection and other modes follow; every step is explained in the manual ([page reference](HANDBUCH_SEITEN_EN.md#setup-assistant)).*
+
 Every roller shutter has an editor with the tabs *General*, *Window*, *Wall switches*, *Modes*, *Test* and *Diagnostics*. In the *Modes* tab you set the order; tiles below add new modes.
 
 ![“Modes” tab: order and summary of each mode](bilder/en/editor-modi.png)
@@ -64,22 +70,22 @@ Every mode has its own settings and says in one sentence what it is doing right 
 
 ![Heat protection in the editor](bilder/en/modus-hitzeschutz.png)
 
-The **drive test** finds out what your motor reports and supports, and how long it runs:
+The **measurement run** finds out what your motor reports and supports, and how long it runs:
 
-![“Test” tab with drive test and preview](bilder/en/editor-testen.png)
+![“Test” tab with measurement run and preview](bilder/en/editor-testen.png)
 
-More pictures and an explanation of each tab are in the [manual](HANDBUCH_EN.md#the-panel-at-a-glance).
+For every page and every step of the assistant there is a picture per section with an explanation of all fields in the [page reference](HANDBUCH_SEITEN_EN.md); the [manual](HANDBUCH_EN.md#the-panel-at-a-glance) gives the overview.
 
 ## First steps
 
 1. *Settings → Devices & services → Add integration → Shuttermind*. **Shuttermind** appears in the sidebar.
 2. In the panel choose **“+ Roller shutter”**. The assistant asks step by step: which cover, which windows, which modes.
-3. In the **“Test”** tab, start the **drive test**. It finds out what your motor reports and supports, and how long it runs.
-4. Keep it in **test mode** for a few days: Shuttermind calculates but does not move anything. The *Status* sensor and the log show what it would have done and why.
-5. When everything fits, turn off the **“Test mode”** switch.
+3. In the **“Test”** tab, start the **measurement run**. It finds out what your motor reports and supports, and how long it runs.
+4. Keep it in **trial mode** for a few days: Shuttermind calculates but does not move anything. The *Status* sensor and the log show what it would have done and why.
+5. When everything fits, turn off the **“Trial mode”** switch.
 
 > [!WARNING]
-> **Doors:** Without a setting for “open”, a roller shutter also closes while a balcony or patio door is open – you can lock yourself out. Set up the window behaviour before turning off the test mode.
+> **Doors:** Without a setting for “open”, a roller shutter also closes while a balcony or patio door is open – you can lock yourself out. Set up the window behaviour before turning off the trial mode.
 
 Shuttermind is not a safety device. Do not rely on it alone for protection against storms, fire or burglary.
 
@@ -87,11 +93,17 @@ Shuttermind is not a safety device. Do not rely on it alone for protection again
 
 After installation the dashboard card picker offers three cards: **Roller shutter**, **Group** and **Administration**. No resource has to be added.
 
-![Card “Roller shutter”](bilder/en/karte-kinderzimmer.png)
+![Card “Roller shutter”](bilder/en/karte-buero.png)
+
+*The “Roller shutter” card: position, open/stop/close, current status and next change.*
+
 ![Card “Administration”](bilder/en/karte-verwaltung.png)
+
+*The “Administration” card: overview and central switches.*
 
 ## More
 
 - [Manual](HANDBUCH_EN.md): all features in detail, entities, services, events.
+- [Page reference](HANDBUCH_SEITEN_EN.md): every page of the panel with a picture and an explanation of all fields.
 - [Report a problem](https://github.com/webmalab/shuttermind/issues): please attach the diagnostics file (*Devices & services → Shuttermind → ⋮ → Download diagnostics*).
 - License: [MIT](LICENSE).

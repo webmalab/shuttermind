@@ -247,7 +247,7 @@ def test_fahrzeit_verzoegerung_oder_nur_befehle_beseitigen_den_hinweis_zur_rueck
 def test_offenes_fahrverhalten_wird_gemeldet():
     hinweise = pruefe(_daten(cover={"entity_id": COVER, "fahrstatus": "ja"}))
     assert _arten(hinweise) == [("fahrverhalten", None)]
-    assert "Position anfahrbar, Stopp möglich, Handbedienung erkennen an" in hinweise[0].text
+    assert "Position anfahrbar, Stopp möglich, Art der Bedienung" in hinweise[0].text
     # das frühere „automatisch“ gilt als offen
     assert _arten(pruefe(_daten(cover={**VOLL, "stopp": "auto"}))) == [("fahrverhalten", None)]
     assert pruefe(_daten()) == []
@@ -262,7 +262,7 @@ def test_wiederholte_spruenge_empfehlen_befehle():
     assert pruefe(daten, {"sprung_hinweis_anzahl": 0}, spruenge=5) == []
     assert pruefe(_daten(cover={**VOLL, "handbedienung": "befehle"}), spruenge=5) == []
     text = pruefe(daten, {"sprung_hinweis_tage": 14}, spruenge=2)[0].text
-    assert "14 Tagen" in text and "Befehlen in Home Assistant" in text
+    assert "14 Tagen" in text and "Nur über Home Assistant" in text
 
 
 def test_hinweise_auf_englisch():

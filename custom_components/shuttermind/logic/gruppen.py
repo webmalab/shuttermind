@@ -1,4 +1,4 @@
-"""Gruppen: Mitglieder, gemeinsame Begrenzer-Regeln und Staffelung der Fahrbefehle. Reines Python.
+"""Gruppen: Mitglieder, gemeinsame Grenze/Sperre-Regeln und versetztes Fahren der Fahrbefehle. Reines Python.
 
 Gruppen stehen in den Einstellungen der Zentrale unter ``gruppen``:
 ``{id, name, rollladen: [ids], staffelung_s, regeln: [Modus-Dicts vom Typ begrenzer, zeit oder schlummer]}``.
@@ -79,7 +79,7 @@ def pruefe_gruppe(daten: Any, andere: list[Gruppe]) -> list[str]:
         f.append(tr("Rollläden: Liste erwartet"))
     staffel = daten.get("staffelung_s", 0)
     if isinstance(staffel, bool) or not isinstance(staffel, (int, float)) or not 0 <= staffel <= MAX_STAFFELUNG_S:
-        f.append(tr("Staffelung: muss zwischen 0 und {int} s liegen", int=int(MAX_STAFFELUNG_S)))
+        f.append(tr("Versetzt fahren: muss zwischen 0 und {int} s liegen", int=int(MAX_STAFFELUNG_S)))
     regeln = daten.get("regeln", [])
     if not isinstance(regeln, list) or not all(isinstance(r, dict) for r in regeln):
         return [*f, tr("Gemeinsame Regeln: ungültige Angaben")]
@@ -88,7 +88,7 @@ def pruefe_gruppe(daten: Any, andere: list[Gruppe]) -> list[str]:
         f.append(tr("Gemeinsame Regeln: Kennung fehlt oder ist doppelt"))
     for r in regeln:
         if r.get("typ") not in GRUPPEN_TYPEN:
-            f.append(tr("Gemeinsame Modi: nur Begrenzer, Zeit- und Schlummermodus sind möglich"))
+            f.append(tr("Gemeinsame Modi: nur Grenze/Sperre, Zeit- und Schlummermodus sind möglich"))
             continue
         wer = tr("Regel „{get}“", get=r.get('name') or r.get('id'))
         f += [f"{wer} – {t}" for t in _regel_fehler(ohne_fensterzustaende(r))]
@@ -275,7 +275,7 @@ def sicheres_ziel(ziel: int, fenster: FensterAktion | None) -> int:
     return ziel
 
 
-SAMMEL_S = 1.0  # so lange sammelt die Staffelung, wer fahren will, bevor sie die Plätze nach Reihenfolge vergibt
+SAMMEL_S = 1.0  # so lange sammelt das versetzte Fahren, wer fahren will, bevor sie die Plätze nach Reihenfolge vergibt
 
 
 class Staffel:
@@ -329,6 +329,10 @@ class Staffel:
         for g in meine:  # kam die Fahrt später als geplant, zählt der Abstand ab jetzt
             self._letzter[g.id] = max(self._letzter.get(g.id, jetzt), jetzt)
         return None
+
+    def hat_platz(self, rollladen_id: str) -> bool:
+        """Hat der Rollladen schon seinen eigenen Zeitpunkt (die Sammelrunde ist abgeschlossen)?"""
+        return rollladen_id in self._platz
 
     def _verteile(self, gruppe: Gruppe, gruppen: list[Gruppe]) -> None:
         """Vergibt die Plätze einer abgeschlossenen Runde in der Reihenfolge der Gruppe."""

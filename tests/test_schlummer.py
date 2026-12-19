@@ -140,3 +140,12 @@ def test_protokoll_ist_begrenzt():
         z.logge(_t(27, 12), "gesetzt", f"Grund {i}")
     assert len(z.protokoll) == PROTOKOLL_LAENGE
     assert z.protokoll[-1]["grund"] == f"Grund {PROTOKOLL_LAENGE + 9}"
+
+
+def test_sommer_wie_winter_kopiert_den_winter_plan():
+    d = SchlummerEinstellungen().zu_dict()
+    d["plaene"]["winter"]["zeitpunkte"] = [{"art": "uhrzeit", "wert": "21:15"}]
+    d["sommer_wie_winter"] = True
+    e = SchlummerEinstellungen.aus_dict(d)
+    assert e.sommer.zu_dict() == e.winter.zu_dict()
+    assert e.zu_dict()["sommer_wie_winter"] is True

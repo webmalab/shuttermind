@@ -38,7 +38,7 @@ async def async_setup_entry(
         if koordinator.hat_jahreszeit:
             entitaeten.append(JahreszeitSensor(koordinator))
         async_add_entities(entitaeten, config_subentry_id=subentry_id)
-    # jetzt Teil des Antriebstests: den alten Sensor „Fahrzeit-Messung“ aus der Registry nehmen
+    # jetzt Teil der Messfahrt: den alten Sensor „Fahrzeit-Messung“ aus der Registry nehmen
     registry = er.async_get(hass)
     for subentry_id in entry.runtime_data:
         if alt := registry.async_get_entity_id("sensor", DOMAIN, f"{subentry_id}_fahrzeit_messung"):
@@ -298,7 +298,7 @@ _WARTET_HAND, _WARTET_ANKUNFT = "waiting_for_manual", "waiting_for_arrival"
 
 
 class AntriebstestSensor(RollladenEntitaet, SensorEntity):
-    """Antriebstest: laufender Ablauf oder Ergebnis des letzten Tests (siehe Panel, Reiter „Testen“)."""
+    """Messfahrt: laufender Ablauf oder Ergebnis des letzten Tests (siehe Panel, Reiter „Testen“)."""
 
     _attr_icon = "mdi:test-tube"
     _attr_device_class = SensorDeviceClass.ENUM

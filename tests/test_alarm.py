@@ -1,4 +1,4 @@
-"""Alarm-Eingänge: Logik, Arbiter (Grenzen des Begrenzers) und Ende-zu-Ende."""
+"""Alarm-Eingänge: Logik, Arbiter (Grenzen der Grenze/Sperre) und Ende-zu-Ende."""
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigSubentryData
@@ -114,7 +114,7 @@ def test_alarm_ueberstimmt_die_fenster_einstellung_oder_nicht():
     # geschlossenes Fenster: keine Wirkung; ohne Fenster-Einstellung auch nicht
     e = _entscheide(AlarmWirkung("Sturm", 0, ueberstimmt_fenster=False), zeit, fenster_aktion=None)
     assert e.position == 0
-    # Mindestposition des Fensters und Untergrenze des Begrenzers: die höhere gilt
+    # Mindestposition des Fensters und Untergrenze der Grenze/Sperre: die höhere gilt
     klima = _m("klima", aktiv=True, min_position=60)
     e = _entscheide(AlarmWirkung("Sturm", 0, ueberstimmt_min=False, ueberstimmt_fenster=False), klima, fenster_aktion=FensterAktion("min_position", 40), **offen)
     assert e.position == 60

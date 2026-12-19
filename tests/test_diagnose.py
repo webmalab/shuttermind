@@ -62,7 +62,7 @@ async def test_lesbare_diagnose_ueber_websocket(hass, hass_ws_client):
     assert b["art"] == "rollladen" and b["name"] == "Büro OG" and b["version"] == VERSION
     assert b["jetzt"]["Position"] == "100 %"
     assert any(e["entity_id"] == COVER and e["zustand"] == "open" for e in b["entitaeten"])
-    assert any("Fahrverhalten unvollständig" in a["text"] for a in b["auffaelligkeiten"])
+    assert any("Antriebswerte unvollständig" in a["text"] for a in b["auffaelligkeiten"])
     assert b["text"].startswith("Shuttermind-Diagnose: Büro OG")
     assert list(antwort["result"]["datei"]["rolllaeden"]) == ["buero"]
 
@@ -125,7 +125,7 @@ async def test_diagnosebericht_auf_englisch(hass, hass_ws_client, echte_systemsp
         await ws.send_json({"id": nr, "type": "shuttermind/diagnose", **anfrage})
         texte.append((await ws.receive_json())["result"]["bericht"]["text"])
     assert texte[0].startswith("Shuttermind diagnosis: Office (version "), texte[0]
-    assert "Findings" in texte[0] and "is unavailable" in texte[0] and "Movement behaviour" in texte[0]
+    assert "Findings" in texte[0] and "is unavailable" in texte[0] and "Drive values" in texte[0]
     assert "Main switch" in texte[1]
     deutsch = re.compile(r"[äöüÄÖÜß„]|\b(der|die|das|und|nicht|ist|mit|kein|keine|Uhr|aus|zu|seit|fehlt|ja|nein)\b")
     assert not [z for t in texte for z in t.splitlines() if deutsch.search(z)], texte

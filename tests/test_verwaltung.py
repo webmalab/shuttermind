@@ -342,16 +342,16 @@ async def test_plausibel_fuer_entwurf_und_ausblenden(hass, hass_ws_client, zentr
     client = await hass_ws_client(hass)
     rid = (await _befehl(client, "speichern", daten={**BUERO, "testbetrieb": True}))["result"]["id"]
     await hass.async_block_till_done()
-    # gespeicherter Stand: Testbetrieb an (neue Rollläden starten im Testbetrieb)
+    # gespeicherter Stand: Probebetrieb an (neue Rollläden starten im Probebetrieb)
     hinweise = (await _befehl(client, "plausibel", rollladen_id=rid))["result"]["hinweise"]
     assert [(h["art"], h["ausgeblendet"]) for h in hinweise] == [("testbetrieb", False)]
     assert (await _befehl(client, "liste"))["result"]["rollladen"][0]["hinweise"] == 1
 
-    # Entwurf: ein Begrenzer ohne Wirkung kommt dazu, ohne zu speichern
+    # Entwurf: eine Grenze/Sperre ohne Wirkung kommt dazu, ohne zu speichern
     entwurf = {**BUERO, "modi": [{"id": "b", "typ": "begrenzer", "name": "Leer", "einstellungen": {"art": "grenzen"}}]}
     arten = [h["art"] for h in (await _befehl(client, "plausibel", rollladen_id=rid, daten=entwurf))["result"]["hinweise"]]
     assert arten == ["begrenzer", "testbetrieb"]
-    # neuer Rollladen ohne ID: der gespeicherte Testbetrieb des Entwurfs zählt
+    # neuer Rollladen ohne ID: der gespeicherte Probebetrieb des Entwurfs zählt
     assert (await _befehl(client, "plausibel", daten={**entwurf, "testbetrieb": False}))["result"]["hinweise"][0]["art"] == "begrenzer"
 
     text = hinweise[0]["text"]
@@ -372,7 +372,7 @@ async def test_neuer_rollladen_mit_offenem_fahrverhalten_nur_im_testbetrieb(hass
     neu = copy.deepcopy(BUERO)
     neu["cover"] = {"entity_id": "cover.buero"}
     antwort = await _befehl(client, "speichern", daten={**neu, "testbetrieb": False})
-    assert antwort["result"]["ok"] is False and "Testbetrieb" in antwort["result"]["fehler"][0]
+    assert antwort["result"]["ok"] is False and "Probebetrieb" in antwort["result"]["fehler"][0]
     assert len(zentrale.subentries) == 0
     antwort = await _befehl(client, "speichern", daten={**neu, "testbetrieb": True})
     assert antwort["result"]["ok"] is True

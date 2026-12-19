@@ -204,3 +204,20 @@ def test_einstellungen_rundreise_und_pruefung():
     assert any("Zufahr-Position" in t for t in fehler)
     assert any("freien Tagen" in t for t in fehler)
     assert any("Entität fehlt" in t for t in fehler)
+
+
+def test_sommer_wie_winter_kopiert_den_winter_plan():
+    d = ZeitEinstellungen().zu_dict()
+    d["plaene"]["winter"]["zufahren"]["position"] = 17
+    d["plaene"]["sommer"]["zufahren"]["position"] = 99
+    d["sommer_wie_winter"] = True
+    e = ZeitEinstellungen.aus_dict(d)
+    assert e.sommer.zufahren.position == 17
+    assert e.sommer.aktiv == e.winter.aktiv
+    assert e.zu_dict()["sommer_wie_winter"] is True
+    # nur ein echtes True schaltet es ein (kein Text „false“)
+    d["sommer_wie_winter"] = "false"
+    assert ZeitEinstellungen.aus_dict(d).sommer.zufahren.position == 99
+    # ohne die Option bleibt der eigene Sommer-Plan
+    d["sommer_wie_winter"] = False
+    assert ZeitEinstellungen.aus_dict(d).sommer.zufahren.position == 99

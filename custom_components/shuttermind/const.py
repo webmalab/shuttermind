@@ -1,9 +1,9 @@
 """Konstanten der Shuttermind."""
 
 DOMAIN = "shuttermind"
-UMBENANNT = f"{DOMAIN}_umbenannt"
-# Plausibilitätshinweise neu prüfen (Testbetrieb umgeschaltet, Hinweis aus- oder eingeblendet)
-SIGNAL_PLAUSIBEL = f"{DOMAIN}_plausibel"  # Entität alt → neu (Reparaturen), damit ein umbenanntes Cover derselbe Antrieb bleibt
+UMBENANNT = f"{DOMAIN}_umbenannt"  # Entität alt → neu (Reparaturen), damit ein umbenanntes Cover derselbe Antrieb bleibt
+# Plausibilitätshinweise neu prüfen (Probebetrieb umgeschaltet, Hinweis aus- oder eingeblendet)
+SIGNAL_PLAUSIBEL = f"{DOMAIN}_plausibel"
 
 SUBENTRY_ROLLLADEN = "rollladen"
 

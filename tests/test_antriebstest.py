@@ -1,4 +1,4 @@
-"""Antriebstest (reine Logik): Ablauf, Aufzeichnung und Vorschläge.
+"""Messfahrt (reine Logik): Ablauf, Aufzeichnung und Vorschläge.
 
 Typische Meldemuster: FRITZ!Box (Position nur alle 30 s,
 kein „öffnet/schließt“) und Velux an der KLF200 (Sprung auf „offen 100 %“ und zurück ohne Befehl).
@@ -229,7 +229,7 @@ def test_anzeige_listet_die_restlichen_schritte():
     assert a["status"] == "laeuft" and a["text"] == "Der Rollladen fährt ganz zu."
 
 
-# --- Stopp-Test, leeres Fahrverhalten, Fortschrittsanzeige -------------------------------------
+# --- Stopp-Test, leeres Antriebswerte, Fortschrittsanzeige -------------------------------------
 
 def _zu_und_auf_mit_fahrstatus(uhr: Uhr):
     uhr.melde(1, "closing", 100)

@@ -33,6 +33,7 @@ from .logic.ansicht import ansicht, ist_beta
 from .logic.antriebstest import UMFAENGE
 from .logic.benachrichtigung import ANLAESSE, STANDARD_ANLAESSE
 from .logic.benachrichtigung import pruefe as pruefe_benachrichtigung
+from .logic.einrichtung import zentrale_offen
 from .logic.geometrie import Geometrie
 from .logic.gruppen import (
     gemischte_gruppen,
@@ -57,6 +58,7 @@ from .logic.sonderzeitraum import TERMINE, feiertage_des_jahres
 from .logic.sonne import EREIGNISSE, ereignis_zeiten
 from .logic.sonnenverlauf import berechne as berechne_sonnenverlauf
 from .logic.sprache import tr
+from .logic.stand import bewerte_stand, lese_stand
 from .logic.symbole import FARBEN, STANDARD, SYMBOLE, WAEHLBAR, symbol_und_farbe
 from .logic.wetterschutz import VORGABEN, WetterschutzEinstellungen
 from .logic.zentralwerte import hitze_mit_zentrale, zentrale_werte
@@ -74,8 +76,19 @@ BUNDESLAENDER = [
 PANEL_URL = "shuttermind"
 STATIC_URL = "/shuttermind_static"
 _STATISCH = "shuttermind_static_registriert"
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 _ORDNER = Path(__file__).parent / "frontend"
+_STAND_DATEI = Path(__file__).parent / "stand.json"  # optional: legt nur ein Hilfsskript des Entwicklers an
+
+
+def _stand_lesen() -> dict[str, str] | None:
+    try:
+        return lese_stand(_STAND_DATEI.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
+_STAND_GELADEN = _stand_lesen()  # beim Laden des Moduls: das ist der Stand, der wirklich läuft
 _REGISTRIERT = f"{DOMAIN}_ws_registriert"
 
 
@@ -112,6 +125,17 @@ def _feiertagsnamen(hass: HomeAssistant) -> list[str]:
         return []
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/stand"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_stand(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Version, Zwischenstand und ob nach dem Einspielen noch ein Neustart fehlt (Kopfzeile des Panels)."""
+    platte = await hass.async_add_executor_job(_stand_lesen)
+    connection.send_result(msg["id"], {
+        "version": VERSION, "dev": bool(VOR_VEROEFFENTLICHUNG), **bewerte_stand(_STAND_GELADEN, platte),
+    })
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/info"})
 @websocket_api.require_admin
 @callback
@@ -145,6 +169,7 @@ def ws_info(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
             "ansicht": ansicht(entry.options if (entry := _zentrale(hass)) else {}, ist_beta(VERSION, VOR_VEROEFFENTLICHUNG)),
             "zentrale_werte": zentrale_werte(entry.options if (entry := _zentrale(hass)) else {}),
             "land_vorgabe": hass.config.country or "DE",
+            "zentrale_offen": zentrale_offen(entry.options if (entry := _zentrale(hass)) else {}, hass.config.country or "DE"),
             "nina_ueberschriften": warnquellen.zuordnung(hass),
             "zentrale_warnsensoren": list(getattr(_zentrale(hass), "options", {}).get("wetter_warn_entities") or []),
             "notify_dienste": notify_dienste(hass),
@@ -255,7 +280,7 @@ def ws_speichern(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         return
     if not daten.get("testbetrieb", True) and (offen := modell.fahrverhalten_offen()):
         text = (
-            tr("Ein neuer Rollladen startet im Testbetrieb, solange das Fahrverhalten offen ist ({join}). Nach dem Antriebstest lässt er sich ausschalten.", join=', '.join(offen))
+            tr("Ein neuer Rollladen startet im Probebetrieb, solange die Antriebswerte offen sind ({join}). Nach der Messfahrt lässt er sich ausschalten.", join=', '.join(offen))
         )
         connection.send_result(msg["id"], {"ok": False, "fehler": [text]})
         return
@@ -366,14 +391,15 @@ def pruefe_zentrale(daten: dict[str, Any]) -> list[str]:
         ("frost_pause_min", 1, 1440, tr("Frost: Pause vor dem nächsten Versuch (Minuten)")),
         ("frost_versuche", 0, 10, tr("Frost: Anzahl der verzögerten Versuche")),
         ("frost_schnell", 0, 5, tr("Frost: schnelle Wiederholungen")),
+        ("stopp_probe_prozent", 0, 20, tr("Stopp-Probe: Schritt (%)")),
         ("nachlauf_meldung_s", 0, 120, tr("Nachmeldungen nach Fahrtende (s)")),
         ("spaete_meldung_min", 0, 120, tr("Späte Positionsmeldungen bis (Minuten)")),
         ("sprung_schwelle_prozent", 5, 100, tr("Positionssprung ab (%)")),
         ("sprung_rueckkehr_s", 5, 600, tr("Positionssprung: zurück binnen (s)")),
         ("sprung_hinweis_anzahl", 0, 100, tr("Hinweis ab so vielen Sprüngen")),
         ("sprung_hinweis_tage", 1, 30, tr("Sprünge zählen über (Tage)")),
-        ("antriebstest_beobachten_s", 30, 900, tr("Antriebstest: beobachten (s)")),
-        ("antriebstest_fremd_s", 30, 600, tr("Antriebstest: anderes Cover beobachten (s)")),
+        ("antriebstest_beobachten_s", 30, 900, tr("Messfahrt: beobachten (s)")),
+        ("antriebstest_fremd_s", 30, 600, tr("Messfahrt: anderes Cover beobachten (s)")),
         ("hitze_sensor_faktor", 10, 1000, tr("Sensor-Faktor (%)")),
         ("hitze_startup_fenster_min", 0, 1440, tr("Hitzeschutz: Startphase (Minuten)")),
         ("hitze_startup_verzoegerung_min", 0, 1440, tr("Hitzeschutz: Verzögerung in der Startphase (Minuten)")),
@@ -606,7 +632,7 @@ async def ws_anlernen(hass: HomeAssistant, connection: websocket_api.ActiveConne
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_antriebstest(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Antriebstest: starten (mit Umfang), „von Hand“ beenden/überspringen, „angekommen“, abbrechen, Fahrzeiten leeren."""
+    """Messfahrt: starten (mit Umfang), „von Hand“ beenden/überspringen, „angekommen“, abbrechen, Fahrzeiten leeren."""
     entry = _zentrale(hass)
     koordinator = None if entry is None else entry.runtime_data.get(msg["rollladen_id"])
     if koordinator is None:
@@ -944,7 +970,7 @@ def registriere_websocket(hass: HomeAssistant) -> bool:
     if hass.data.get(_REGISTRIERT):
         return False
     for befehl in (
-        ws_info, ws_liste, ws_speichern, ws_loeschen, ws_zentrale, ws_zentrale_speichern, ws_test, ws_vorschau,
+        ws_info, ws_stand, ws_liste, ws_speichern, ws_loeschen, ws_zentrale, ws_zentrale_speichern, ws_test, ws_vorschau,
         ws_antriebstest, ws_sonnenverlauf, ws_helligkeitsverlauf, ws_gruppe_speichern, ws_gruppe_loeschen,
         ws_abweichung, ws_anfahren, ws_protokoll, ws_plausibel, ws_hinweis_ausblenden,
         ws_benachrichtigung_test, ws_diagnose, ws_anlernen,

@@ -21,7 +21,7 @@ from .test_manuell import _daten as _daten_ohne_fahrverhalten
 
 
 def _daten(**kw):
-    """Testdaten mit vollständigem Fahrverhalten (sonst meldet sich zusätzlich der Hinweis dazu)."""
+    """Testdaten mit vollständigen Antriebswerten (sonst meldet sich zusätzlich der Hinweis dazu)."""
     d = _daten_ohne_fahrverhalten(**kw)
     d["cover"] = {**d["cover"], "fahrstatus": "ja", "position": "ja", "stopp": "ja", "handbedienung": "rueckmeldung"}
     return d
@@ -144,7 +144,7 @@ async def test_plausibilitaet_unter_reparaturen_mit_ausblenden(hass, freezer, st
     await hass.async_block_till_done()
     (iid, hinweis), = _plausibel(hass).items()
     assert hinweis.translation_placeholders["rollladen"] == "Büro OG"
-    assert "Testbetrieb ist an" in hinweis.translation_placeholders["text"]
+    assert "Probebetrieb ist an" in hinweis.translation_placeholders["text"]
 
     flow = await async_create_fix_flow(hass, iid, hinweis.data)
     flow.hass = hass

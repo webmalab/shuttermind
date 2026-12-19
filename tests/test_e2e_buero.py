@@ -1,7 +1,7 @@
 """Ende-zu-Ende-Test im simulierten Home Assistant: Büro OG.
 
 Von der gespeicherten Rollladen-Konfiguration über Kontakte, Arbiter und Fahrplan bis zum
-Cover-Dienstaufruf; inklusive Testbetrieb und Entitäten.
+Cover-Dienstaufruf; inklusive Probebetrieb und Entitäten.
 """
 from datetime import timedelta
 
@@ -116,7 +116,7 @@ async def test_testbetrieb_berechnet_aber_faehrt_nicht(hass, buero):
     assert hass.states.get(_entity_id(hass, "sensor", "fensterzustand")).state == "offen"
     assert hass.states.get(_entity_id(hass, "sensor", "aktiver_modus")).state == "halten"
     assert attribute_intern(status.attributes)["ziel_position"] == 100
-    assert "Testbetrieb" in status.state
+    assert "Probebetrieb" in status.state
     assert oeffnen == []
 
 

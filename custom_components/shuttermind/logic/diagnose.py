@@ -105,7 +105,7 @@ def rollladen_auffaelligkeiten(d: dict[str, Any], grenze_h: float) -> list[Auffa
     a: list[Auffaelligkeit] = _entitaeten_auffaelligkeiten(d.get("entitaeten") or [], grenze_h)
     offen = d.get("fahrverhalten_offen") or []
     if offen:
-        a.append(Auffaelligkeit(WARNUNG, tr("Fahrverhalten unvollständig ({join}) – Antriebstest im Reiter „Testen“", join=', '.join(offen))))
+        a.append(Auffaelligkeit(WARNUNG, tr("Antriebswerte unvollständig ({join}) – Messfahrt im Reiter „Testen“", join=', '.join(offen))))
     if d.get("fahrzeiten_fehlen"):
         a.append(Auffaelligkeit(INFO, tr("Keine Fahrzeiten eingetragen: Motorschutz und Fahrtanzeige rechnen mit Schätzwerten")))
     for text in d.get("warnungen") or []:
@@ -126,7 +126,7 @@ def rollladen_auffaelligkeiten(d: dict[str, Any], grenze_h: float) -> list[Auffa
     if d.get("sperre_blockiert"):
         a.append(Auffaelligkeit(INFO, str(d["sperre_blockiert"])))
     if d.get("testbetrieb"):
-        a.append(Auffaelligkeit(INFO, tr("Testbetrieb ist an: Shuttermind rechnet, fährt aber nicht")))
+        a.append(Auffaelligkeit(INFO, tr("Probebetrieb ist an: Shuttermind rechnet, fährt aber nicht")))
     if d.get("automatik_an") is False:
         a.append(Auffaelligkeit(INFO, tr("Automatik-Schalter ist aus")))
     if d.get("manuell_bis"):
@@ -136,7 +136,7 @@ def rollladen_auffaelligkeiten(d: dict[str, Any], grenze_h: float) -> list[Auffa
     if d.get("test_bis"):
         a.append(Auffaelligkeit(INFO, tr("Ein Modus ist zum Testen festgehalten bis {d}", d=d['test_bis'])))
     if d.get("antriebstest_laeuft"):
-        a.append(Auffaelligkeit(INFO, tr("Antriebstest läuft")))
+        a.append(Auffaelligkeit(INFO, tr("Messfahrt läuft")))
     return sortiert(a)
 
 
@@ -199,7 +199,7 @@ def bericht_text(b: dict[str, Any]) -> str:
             for i, m in enumerate(b.get("modi") or [], 1)
         ]
         z += _abschnitt(tr("Modi (oberster mit Position gewinnt)"), modi)
-        z += _abschnitt(tr("Fahrverhalten"), [f"- {k}: {_wert(v)}" for k, v in (b.get("fahrverhalten") or {}).items()])
+        z += _abschnitt(tr("Antriebswerte"), [f"- {k}: {_wert(v)}" for k, v in (b.get("fahrverhalten") or {}).items()])
         z += _abschnitt(tr("Nicht angekommen"), [f"- {x.get('zeit', '')} {x.get('text', '')}".rstrip() for x in b.get("blockaden") or []])
         z += _abschnitt(tr("Entitäten"), _entitaeten_zeilen(b.get("entitaeten") or []))
         z += _abschnitt(tr("Protokoll (neueste zuerst)"), [f"- {x.get('zeit')} {x.get('text')}" for x in b.get("protokoll") or []])

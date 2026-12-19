@@ -1,11 +1,11 @@
-"""Fensterzustand: Kontaktwerte -> Zustand der Regelliste, mit Entprellung.
+"""Fensterzustand: Kontaktwerte -> Zustand der Regelliste, mit Wartezeit gegen Doppelmeldungen.
 
 Regeln:
 - Pro Rollladen beliebig viele Kontakte (Fensterkontakt, Tuergriff, mehrere Fluegel).
 - Die Fensterzustaende sind eine geordnete Liste; der erste zutreffende Zustand gewinnt.
   Trifft keiner zu, gilt der implizite Zustand ``geschlossen``.
 - Ein Kontakt, der ``unavailable``/``unknown`` meldet, behaelt seinen letzten bekannten Wert.
-- Entprellung getrennt: Wechsel in einen offenen Zustand erst nach ``offen_s``,
+- Wartezeit gegen Doppelmeldungen getrennt: Wechsel in einen offenen Zustand erst nach ``offen_s``,
   Wechsel nach ``geschlossen`` erst nach ``zu_s``. Der allererste Zustand gilt sofort.
 
 Reines Python, keine Home-Assistant-Importe; die Zeit wird von aussen uebergeben.
@@ -85,7 +85,7 @@ class FensterTracker:
         return self.pruefe_zeit(jetzt)
 
     def pruefe_zeit(self, jetzt: datetime) -> str:
-        """Entprellung weiterlaufen lassen (auch ohne neue Kontaktwerte aufrufbar)."""
+        """Wartezeit gegen Doppelmeldungen weiterlaufen lassen (auch ohne neue Kontaktwerte aufrufbar)."""
         roh = bestimme_zustand(self.zustaende, self.werte)
         if self.zustand is None:  # allererster Wert gilt sofort
             self.zustand = roh

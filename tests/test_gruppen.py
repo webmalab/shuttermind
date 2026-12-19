@@ -108,7 +108,7 @@ def test_staffel():
     assert staffel.warte_bis("b", gruppen, runde + timedelta(seconds=2)) == spaeter  # Platz bleibt
     assert staffel.warte_bis("b", gruppen, spaeter) is None
     assert staffel.warte_bis("fremd", gruppen, t) is None
-    assert staffel.warte_bis("a", _gruppen(), t) is None  # ohne Staffelung
+    assert staffel.warte_bis("a", _gruppen(), t) is None  # ohne versetztes Fahren
     # viel später: neue Runde
     neu = t + timedelta(minutes=5)
     assert staffel.warte_bis("a", gruppen, neu) == neu + timedelta(seconds=SAMMEL_S)
@@ -182,7 +182,7 @@ def test_zeit_und_schlummer_als_vorlage_ohne_fensterzustaende():
     assert ZEIT["fenster_verhalten"]["pro_zustand"], "das Original bleibt unverändert"
     assert lies_gruppen([{"id": "x", "regeln": [{"id": "m", "typ": "manuell", "name": "M"}]}])[0].regeln == []
     assert pruefe_gruppe({"name": "X", "rollladen": [], "regeln": [ZEIT, SCHLUMMER]}, []) == []
-    assert "nur Begrenzer, Zeit- und Schlummermodus" in " ".join(
+    assert "nur Grenze/Sperre, Zeit- und Schlummermodus" in " ".join(
         pruefe_gruppe({"name": "X", "rollladen": [], "regeln": [{"id": "m", "typ": "manuell", "name": "M"}]}, []))
 
 
@@ -207,7 +207,7 @@ def test_unbrauchbare_anpassungen_gelten_als_leer():
         assert zeit["einstellungen"]["plaene"]["winter"]["zufahren"]["position"] == 10
         assert zeit["einstellungen"]["plaene"]["winter"]["zufahren"]["zeitpunkt"]["versatz_min"] == 5
     sperre = mit_gruppenregeln({"modi": [], "gruppen_regeln": {"g_dach_frost": {"position_zu": 0}}}, _gruppen(), "a")
-    assert sperre["modi"][0] == {**REGEL, "id": "g_dach_frost"}, "Begrenzer werden nicht angepasst"
+    assert sperre["modi"][0] == {**REGEL, "id": "g_dach_frost"}, "Grenze/Sperre werden nicht angepasst"
 
 
 def test_fehlender_zeitpunkt_bleibt_fehlend_und_versatz_ist_begrenzt():
@@ -234,3 +234,14 @@ def test_gruppe_von_findet_die_herkunft_eines_modus():
     assert gruppe_von(gruppen, "g_dach_frost").id == "dach"
     assert gruppe_von(gruppen, "zeit") is None
     assert gruppe_von(gruppen, "g_dach_gibtsnicht") is None
+
+
+def test_hat_platz_erst_nach_der_sammelrunde():
+    gruppen = _gruppen(staffelung_s=5)
+    staffel, t = Staffel(), datetime(2026, 1, 1, 12)
+    runde = t + timedelta(seconds=SAMMEL_S)
+    staffel.warte_bis("a", gruppen, t)
+    staffel.warte_bis("b", gruppen, t)
+    assert not staffel.hat_platz("b")
+    staffel.warte_bis("b", gruppen, runde)
+    assert staffel.hat_platz("b")

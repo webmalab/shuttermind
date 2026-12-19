@@ -1,6 +1,6 @@
 """Je Warnart ein Sensor an der Zentrale („Warnung Sturm“, „Warnung Frost“ ...), gespeist aus den zentralen Warnsensoren.
 
-Gedacht als Bedingung für Begrenzer und für eigene Automationen. Ohne zentrale Warnsensoren gibt es sie nicht.
+Gedacht als Bedingung für Grenze/Sperre und für eigene Automationen. Ohne zentrale Warnsensoren gibt es sie nicht.
 """
 from __future__ import annotations
 

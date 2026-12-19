@@ -1,4 +1,4 @@
-"""Fachlogik der Rollladensteuerung - reines Python, ohne Home-Assistant-Importe."""
+"""Fachlogik von Shuttermind - reines Python, ohne Home-Assistant-Importe."""
 from . import (  # noqa: F401 - melden die Pruefung ihrer Einstellungen an
     begrenzer,
     hitzeschutz,

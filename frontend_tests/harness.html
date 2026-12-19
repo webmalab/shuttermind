@@ -22,7 +22,7 @@
   const params = new URLSearchParams(location.search);
   // sprache=en: Oberfläche englisch, die frei vergebenen Namen der Beispieldaten ebenfalls (nur für Bilder der englischen Anleitung)
   const sprache = params.get("sprache") || "de";
-  const NAMEN_EN = { "Büro": "Office", "Büro Rollladen": "Office roller shutter", "Büro Fensterkontakt": "Office window contact", "Weihnachten": "Christmas",
+  const NAMEN_EN = { "Büro": "Office", "Büro Rollladen": "Office roller shutter", "Bad Rollladen": "Bathroom roller shutter", "Wohnzimmer Rollladen": "Living room roller shutter", "Büro Fensterkontakt": "Office window contact", "Weihnachten": "Christmas",
     "Zeit": "Time", "Manuell": "Manual", "Mittagsschlaf": "Nap", "Hitzeschutz": "Heat protection", "Schlummermodus": "Slumber mode", "Wetterschutz": "Weather protection",
     "Kontakt": "Contact", "offen": "open", "Offen": "Open", "Gekippt": "Tilted", "Lüften": "Ventilating", "Fenstergriff": "Window handle", "Dachfenster": "Roof windows",
     "Frostsperre": "Frost lock", "Bad": "Bathroom", "Wohnzimmer": "Living room", "Außentemperatur": "Outdoor temperature", "Vordach": "Canopy", "Nachbarhaus": "Neighbour's house",
@@ -122,6 +122,7 @@
     ["nauticalDusk", "Nautische Abenddämmerung", -12, "17:24"], ["astronomicalDusk", "Astronomische Abenddämmerung", -18, "18:05"],
   ].map(([schluessel, name, winkel, zeit]) => ({ schluessel, name, winkel, zeit }));
   const info = {
+    zentrale_offen: params.get("offen") ? params.get("offen").split(",") : [],
     behangtypen: ["rollladen"], modus_typen: ["manuell", "zeit", "sonderzeitraum", "schlummer", "schlaf", "hitzeschutz", "begrenzer"],
     sonnenereignisse: ereignisse,
     bundeslaender: [{ code: "NW", name: "Nordrhein-Westfalen" }, { code: "BY", name: "Bayern" }],
@@ -140,7 +141,11 @@
     async callWS(msg) {
       if (msg.type === "shuttermind/info") return info;
       if (msg.type === "shuttermind/liste") return { rollladen: [buero] };
-      if (msg.type === "shuttermind/sonnenverlauf") return window.SV_BEISPIEL;
+      if (msg.type === "shuttermind/sonnenverlauf") {
+        const en = { "Heute": "Today", "Sonnenwende Sommer": "Summer solstice", "Tag-und-Nachtgleiche": "Equinox", "Sonnenwende Winter": "Winter solstice" };
+        if (sprache !== "en") return window.SV_BEISPIEL;
+        return JSON.parse(JSON.stringify(window.SV_BEISPIEL, (k, v) => (k === "name" && en[v]) || v));
+      }
       if (msg.type === "shuttermind/sicherung_stand") return { rueckgaengig: "2026-12-04T11:00:00" };
       if (msg.type === "shuttermind/helligkeitsverlauf") {
         // Beispiel: Sommertag; Klar-Kurve ca. 10:00-19:30 aktiv, gemessen mit einem Wolkeneinbruch am Nachmittag
@@ -170,7 +175,18 @@
     panel._zeichne = () => { for (const k of ["_liste", "_entwurf", "_gruppen", "_wh", "_zentraleEntwurf", "_anfahrt"]) englischeNamen(panel[k]); zeichne(); };
   }
   panel._info = info;
-  panel._liste = [buero];
+  // liste=leer: frisch installiert, noch kein Rollladen; liste=drei: drei Rollläden (nur zum Ansehen)
+  const kopie = (id, name, pos = 100) => {
+    const k = JSON.parse(JSON.stringify(buero)); k.id = id; k.name = name;
+    if (k.daten) {
+      k.daten.name = name;
+      // eigener Antrieb je Rollladen, damit in der Übersicht drei verschiedene Namen stehen
+      k.daten.cover.entity_id = `cover.${id}_rollladen`;
+      hass.states[`cover.${id}_rollladen`] = { state: pos > 0 ? "open" : "closed", attributes: { friendly_name: `${name} Rollladen`, supported_features: 15, current_position: pos } };
+    }
+    return k;
+  };
+  panel._liste = params.get("liste") === "leer" ? [] : params.get("liste") === "drei" ? [buero, (() => { const b = kopie("bad", "Bad", 0); b.daten.cover.fahrstatus = null; return b; })(), (() => { const w = kopie("wohnzimmer", "Wohnzimmer", 60); w.daten.testbetrieb = false; return w; })()] : [buero];
   panel._geladen = true;
   if (params.get("beispiel") === "warnungen") {
     const ids = [1, 2, 3].map((n) => `binary_sensor.warning_musterstadt_${n}`);
@@ -187,6 +203,7 @@
   try {
     if (ansicht === "editor") {
       panel._bearbeiten("buero");
+      if (params.get("fzleer")) { panel._entwurf.fensterzustaende = []; panel._zeichne(); }
       if (params.get("tab")) panel._setzeTab(params.get("tab"));
       if (params.get("modus") !== null) panel._waehleModus(Number(params.get("modus")));
       if (params.get("beispiel") === "coverwechsel") {

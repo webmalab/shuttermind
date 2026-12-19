@@ -206,7 +206,7 @@ async def test_zweiter_lauf_ohne_aenderung_behaelt_den_rueckweg(hass):
     await hass.async_block_till_done()
     assert await fuehre_aus(hass, eintrag, await plane(hass, eintrag, datei, None, {}))
     assert not await fuehre_aus(hass, eintrag, await plane(hass, eintrag, datei, None, {}))
-    # selbst eingeschalteter/ausgeschalteter Testbetrieb bleibt beim Rückgängig auf demselben System
+    # selbst eingeschalteter/ausgeschalteter Probebetrieb bleibt beim Rückgängig auf demselben System
     await eintrag.runtime_data["buero"].async_setze_testbetrieb(False)
     assert await rueckgaengig(hass, eintrag)
     await hass.async_block_till_done()
@@ -254,7 +254,7 @@ async def test_alte_sicherung_mit_unpassendem_fahrverhalten_wird_gelockert_und_t
 
     plan = await plane(hass, eintrag, datei, {"zentral": False, "rollladen": ["buero"]}, {})
     assert plan["ok"], plan
-    assert any("Büro" in h and "Antriebstest" in h for h in plan["hinweise"])
+    assert any("Büro" in h and "Messfahrt" in h for h in plan["hinweise"])
     await fuehre_aus(hass, eintrag, plan)
     await hass.async_block_till_done()
     assert eintrag.subentries["buero"].data["cover"]["fahrstatus"] is None

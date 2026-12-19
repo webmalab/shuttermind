@@ -100,7 +100,7 @@ def test_verzoegerung_aus_nachlauf():
 def test_ausfall_standard_nicht_erfuellt():
     t = KonditionsTracker(_k(erwartet="off"))
     assert t.aktualisiere(min_(0), "off") is True
-    assert t.aktualisiere(min_(1), "unavailable") is False  # Sensor weg: Begrenzer gilt nicht
+    assert t.aktualisiere(min_(1), "unavailable") is False  # Sensor weg: Grenze/Sperre gilt nicht
 
 
 def test_ausfall_erfuellt_wenn_gewuenscht():

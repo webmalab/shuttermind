@@ -1,5 +1,5 @@
 # ruff: noqa: F811
-"""Antriebstest und Sprungbeobachtung mit dem Koordinator (Ende zu Ende)."""
+"""Messfahrt und Sprungbeobachtung mit dem Koordinator (Ende zu Ende)."""
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigSubentryData
@@ -179,10 +179,10 @@ async def test_testbetrieb_bleibt_an_solange_das_fahrverhalten_offen_ist(hass, f
     import pytest
     from homeassistant.exceptions import ServiceValidationError
 
-    await start(_daten())  # ohne Fahrverhalten
+    await start(_daten())  # ohne Antriebswerte
     k = _koordinator(hass)
     await k.async_setze_testbetrieb(True)
-    with pytest.raises(ServiceValidationError, match="Antriebstest"):
+    with pytest.raises(ServiceValidationError, match="Messfahrt"):
         await k.async_setze_testbetrieb(False)
     assert k.testbetrieb is True
 
@@ -220,7 +220,7 @@ async def test_neuladen_waehrend_des_tests_bricht_sauber_ab(hass, freezer, start
     assert befehle == []  # beim Beobachten fährt der eigene Rollladen nicht: nichts anzuhalten
     s = _sensor(hass)
     assert s.state == "aborted" and "neu" in attribute_intern(s.attributes)["text"]
-    assert any("Antriebstest abgebrochen" in e["text"] for e in _koordinator(hass).protokoll)
+    assert any("Messfahrt abgebrochen" in e["text"] for e in _koordinator(hass).protokoll)
 
 
 async def test_fahrt_von_hand_im_test_zaehlt_fuer_den_motorschutz(hass, freezer, start):

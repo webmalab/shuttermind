@@ -35,14 +35,14 @@ FENSTER_STANDARD_AKTIONEN = ("position", "min_position", "ignorieren")
 GESCHLOSSEN = "geschlossen"
 # Ohne eigene Fensterzustaende: irgendein Kontakt ist offen oder gekippt
 GEOEFFNET = "geoeffnet"
-# Fähigkeiten des Antriebs: „ja“/„nein“, ``None`` = noch offen (wird mit dem Antriebstest ermittelt).
+# Fähigkeiten des Antriebs: „ja“/„nein“, ``None`` = noch offen (wird mit der Messfahrt ermittelt).
 # Das frühere „auto“ gibt es nicht mehr; gespeichertes „auto“ gilt als offen.
 FAEHIGKEIT_WERTE = ("ja", "nein")
 HANDBEDIENUNG_WERTE = ("rueckmeldung", "befehle")
-# Namen der Felder des Fahrverhaltens (für Meldungen)
+# Namen der Felder der Antriebswerte (für Meldungen)
 FAHRVERHALTEN_NAMEN = {
     "fahrstatus": "Meldet „öffnet/schließt“", "position": "Position anfahrbar", "stopp": "Stopp möglich",
-    "handbedienung": "Handbedienung erkennen an",
+    "handbedienung": "Art der Bedienung",
 }
 
 # Modus-Typ -> Pruefung seiner Einstellungen (jeder Modus meldet sich beim Import selbst an)
@@ -242,7 +242,7 @@ class Modus:
     mindest_abstand_s: float | None = None
     fenster_verhalten: FensterVerhalten = field(default_factory=FensterVerhalten)
     einstellungen: dict[str, Any] = field(default_factory=dict)
-    # Symbol und Farbe fuer Schalter und Karten; frei waehlbar nur bei Begrenzer und Sonderzeitraum
+    # Symbol und Farbe fuer Schalter und Karten; frei waehlbar nur bei Grenze/Sperre und Sonderzeitraum
     symbol: str | None = None
     farbe: str | None = None
     # Stellung des Modus-Schalters beim ersten Mal; danach zaehlt immer der Schalter selbst
@@ -291,7 +291,7 @@ def _faehigkeit(wert: Any) -> str | None:
 @dataclass
 class CoverEinstellung:
     entity_id: str = ""
-    # ``None`` = noch offen (Antriebstest); bis dahin verhält sich Shuttermind wie früher bei „auto“
+    # ``None`` = noch offen (Messfahrt); bis dahin verhält sich Shuttermind wie früher bei „auto“
     position: str | None = None
     stopp: str | None = None
     fahrstatus: str | None = None
@@ -407,17 +407,17 @@ class Rollladen:
         return [z.id for z in self.fensterzustaende] + ["geschlossen"]
 
     def fahrverhalten_offen(self) -> list[str]:
-        """Felder des Fahrverhaltens, die noch nicht ausgefüllt sind (Namen für Meldungen)."""
+        """Felder der Antriebswerte, die noch nicht ausgefüllt sind (Namen für Meldungen)."""
         c = self.cover
         return [tr(FAHRVERHALTEN_NAMEN[n]) for n in ("fahrstatus", "position", "stopp", "handbedienung") if getattr(c, n) is None]
 
     def _fahrverhalten_pflichten(self) -> list[str]:
-        """Abhängigkeiten im Fahrverhalten (Fehler beim Speichern)."""
+        """Abhängigkeiten im Antriebswerte (Fehler beim Speichern)."""
         f: list[str] = []
         c = self.cover
         if c.fahrstatus == "nein":
             if not c.fahrzeit_auf_s or not c.fahrzeit_zu_s:
-                f.append(tr("Rollladen: Ohne „öffnet/schließt“ müssen „Fahrzeit auf“ und „Fahrzeit zu“ eingetragen sein (Antriebstest, z. B. „Nur Fahrzeiten“)"))
+                f.append(tr("Rollladen: Ohne „öffnet/schließt“ müssen „Fahrzeit auf“ und „Fahrzeit zu“ eingetragen sein (Messfahrt, z. B. „Nur Fahrzeiten“)"))
             if c.meldeverzoegerung_s is None:
                 f.append(tr("Rollladen: Ohne „öffnet/schließt“ muss die „Verzögerung der Rückmeldung“ eingetragen sein (0 = meldet sofort)"))
         if c.position == "nein":
@@ -430,9 +430,9 @@ class Rollladen:
         return f
 
     def lockere_fahrverhalten(self) -> list[str]:
-        """Pflichtverstöße im Fahrverhalten auf „offen“ setzen statt abzulehnen (ältere Sicherungen).
+        """Pflichtverstöße im Antriebswerte auf „offen“ setzen statt abzulehnen (ältere Sicherungen).
 
-        Gibt die betroffenen Felder zurück. Offenes Fahrverhalten hält den Testbetrieb an, bis der Antriebstest
+        Gibt die betroffenen Felder zurück. Offene Antriebswerte halten den Probebetrieb an, bis die Messfahrt
         gelaufen ist.
         """
         c = self.cover
@@ -510,7 +510,7 @@ class Rollladen:
             if getattr(self.cover, name) not in (None, *FAEHIGKEIT_WERTE):
                 f.append(tr("Rollladen: „{FAHRVERHALTEN_NAMEN}“ muss ja oder nein sein", FAHRVERHALTEN_NAMEN=tr(FAHRVERHALTEN_NAMEN[name])))
         if self.cover.handbedienung not in (None, *HANDBEDIENUNG_WERTE):
-            f.append(tr("Rollladen: „Handbedienung erkennen an“ muss rueckmeldung oder befehle sein"))
+            f.append(tr("Rollladen: „Wie wird dieser Rollladen bedient?“ muss rueckmeldung oder befehle sein"))
         for name in ("fahrzeit_auf_s", "fahrzeit_zu_s"):
             wert = getattr(self.cover, name)
             if wert is not None and not _ist_zahl(wert, 1, 600):

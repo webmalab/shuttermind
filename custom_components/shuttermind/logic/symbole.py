@@ -1,6 +1,6 @@
 """Symbole und Farben der Modi (fuer Schalter und Karten).
 
-Die Standard-Modi haben immer dasselbe Symbol und dieselbe Farbe. Nur bei Begrenzer und Sonderzeitraum
+Die Standard-Modi haben immer dasselbe Symbol und dieselbe Farbe. Nur bei Grenze/Sperre und Sonderzeitraum
 (z. B. Weihnachten, Ostern, Katzenschutz, Klimaanlage) waehlt man Symbol und Farbe selbst aus.
 
 Reines Python, keine Home-Assistant-Importe.
@@ -24,7 +24,7 @@ FARBEN: dict[str, tuple[str, str]] = {
     "grau": ("Grau", "#9e9e9e"),
 }
 
-# Auswahl fuer Begrenzer und Sonderzeitraum: Schluessel -> (Name, Symbol)
+# Auswahl fuer Grenze/Sperre und Sonderzeitraum: Schluessel -> (Name, Symbol)
 SYMBOLE: dict[str, tuple[str, str]] = {
     # Tiere
     "katze": ("Katze", "mdi:cat"),
@@ -63,7 +63,7 @@ SYMBOLE: dict[str, tuple[str, str]] = {
     "grill": ("Grillen / Terrasse", "mdi:grill"),
 }
 
-# Standard-Modi: immer gleich (Symbol, Farbe-Schluessel). Gleich fuer Begrenzer und Sonderzeitraum,
+# Standard-Modi: immer gleich (Symbol, Farbe-Schluessel). Gleich fuer Grenze/Sperre und Sonderzeitraum,
 # solange nichts ausgewaehlt ist.
 STANDARD: dict[str, tuple[str, str]] = {
     "zeit": ("mdi:sun-clock", "gruen"),

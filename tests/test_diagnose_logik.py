@@ -70,13 +70,13 @@ def test_rollladen_auffaelligkeiten_wichtigste_zuerst():
     assert stufen == sorted(stufen, key=[FEHLER, WARNUNG, INFO].index)
     texte = [a.text for a in liste]
     assert texte[0] == "Kontakt „Fenster“ „Fenster“ fehlt in Home Assistant"
-    assert any("Fahrverhalten unvollständig (Stopp möglich)" in t for t in texte)
+    assert any("Antriebswerte unvollständig (Stopp möglich)" in t for t in texte)
     assert any(t.startswith("1 Fahrt(en) nicht angekommen, zuletzt: Ziel 0 %") for t in texte)
     assert any("Motorschutz: 4.5 von 4 Min." in t for t in texte)
     assert any(t == "Hinweis zu den Einstellungen: Zeit verdeckt Hitzeschutz" for t in texte)
-    assert "Testbetrieb ist an: Shuttermind rechnet, fährt aber nicht" in texte
+    assert "Probebetrieb ist an: Shuttermind rechnet, fährt aber nicht" in texte
     assert "Manuelle Pause bis 15:30" in texte
-    assert "Antriebstest läuft" in texte
+    assert "Messfahrt läuft" in texte
     assert "Ein Modus ist zum Testen festgehalten bis 16:00" in texte
     assert not any("Büro" in t for t in texte), "das Cover ist in Ordnung"
 
@@ -92,7 +92,7 @@ def test_ohne_auffaelligkeiten_leer_und_hauptschalter():
 def test_bericht_text_rollladen_und_gesamt():
     text = bericht_text({
         "art": "rollladen", "name": "Büro OG", "version": "1.0", "zeit": "10.12. 12:00:00",
-        "auffaelligkeiten": [{"stufe": "warnung", "text": "Testbetrieb"}],
+        "auffaelligkeiten": [{"stufe": "warnung", "text": "Probebetrieb"}],
         "jetzt": {"Ziel": "30 %", "Automatik": True, "Fahrplan": None},
         "modi": [{"name": "Zeit", "status": "gewinnt", "position": 30, "text": "bis 18:00"}],
         "fahrverhalten": {"Fahrzeit auf": "25 s"},
@@ -100,7 +100,7 @@ def test_bericht_text_rollladen_und_gesamt():
         "protokoll": [{"zeit": "10.12. 11:00:00", "text": "Fahrt auf 30 %"}],
     })
     assert text.startswith("Shuttermind-Diagnose: Büro OG (Version 1.0, 10.12. 12:00:00)")
-    assert "- [Warnung] Testbetrieb" in text
+    assert "- [Warnung] Probebetrieb" in text
     assert "- Automatik: ja" in text and "- Fahrplan: –" in text
     assert "1. Zeit: gewinnt, 30 % – bis 18:00" in text
     assert "- cover.buero (Rollladen): open, seit 2 Min." in text
@@ -111,13 +111,13 @@ def test_bericht_text_rollladen_und_gesamt():
         "art": "gesamt", "version": "1.0", "home_assistant": "2026.12", "zeit": "x",
         "auffaelligkeiten": [], "allgemein": {"Hauptschalter": True},
         "rolllaeden": [{"name": "Büro OG", "status": "Zeit", "ziel": 30, "position": 40,
-                        "auffaelligkeiten": [{"stufe": "fehler", "text": "Cover fehlt"}, {"stufe": "info", "text": "Testbetrieb"}]}],
+                        "auffaelligkeiten": [{"stufe": "fehler", "text": "Cover fehlt"}, {"stufe": "info", "text": "Probebetrieb"}]}],
         "gruppen": [{"name": "OG", "mitglieder": ["Büro OG", "Bad"]}],
         "entitaeten": [{"entity_id": "sensor.lux", "verwendung": ["Lux-Sensor"], "zustand": None}],
     })
     assert "Home Assistant 2026.12" in gesamt
     assert "Auffälligkeiten\n- keine" in gesamt
     assert "- Büro OG: Zeit (Ziel 30 %, jetzt 40 %)\n  - [Fehler] Cover fehlt\n" in gesamt
-    assert "Testbetrieb" not in gesamt  # Infos nur im Bericht des Rollladens
+    assert "Probebetrieb" not in gesamt  # Infos nur im Bericht des Rollladens
     assert "- OG: Büro OG, Bad" in gesamt
     assert "- sensor.lux (Lux-Sensor): fehlt" in gesamt

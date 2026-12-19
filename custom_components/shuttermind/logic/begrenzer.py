@@ -1,17 +1,17 @@
-"""Begrenzer: hält den Rollladen auf einer festen Position, begrenzt ihn auf einen Bereich oder sperrt Fahrten.
+"""Grenze/Sperre: hält den Rollladen auf einer festen Position, begrenzt ihn auf einen Bereich oder sperrt Fahrten.
 
 Drei Arten (entweder – oder):
 - **Feste Position** (``art = "fest"``): der Rollladen fährt auf diese Position und hält sie
   (z. B. Mittagsschlaf). Sie zählt wie ein normaler Modus nach seiner Stelle in der
-  Prioritätsliste; Mindest-/Höchstgrenzen anderer Begrenzer gelten zusätzlich.
+  Prioritätsliste; Mindest-/Höchstgrenzen anderer Grenzen/Sperren gelten zusätzlich.
 - **Grenzen** (``art = "grenzen"``): Mindestposition (der Rollladen fährt nie weiter zu, z. B.
   Katzenschutz) und/oder Höchstposition (nie weiter auf). Die Grenzen gelten immer, egal wo der
-  Begrenzer in der Liste steht, und fahren nie von selbst.
+  Grenze/Sperre in der Liste steht, und fahren nie von selbst.
 - **Sperre** (``art = "sperre"``, z. B. Frost): solange sie gilt, geht kein automatischer Fahrbefehl in die
   gesperrte Richtung raus (``alle``, ``auf``, ``zu``). Handbedienung und Alarm bleiben frei; der Wetterschutz
   nur, wenn ``sperr_wetter`` gesetzt ist.
 
-Der Begrenzer wirkt, solange sein Schalter an ist – und, wenn eine Bedingung eingestellt ist, nur
+Die Grenze/Sperre wirkt, solange ihr Schalter an ist – und, wenn eine Bedingung eingestellt ist, nur
 solange diese erfüllt ist (fällt die Entität aus, gilt die Bedingung als nicht erfüllt).
 
 Reines Python, keine Home-Assistant-Importe.
@@ -117,7 +117,7 @@ class BegrenzerEinstellungen:
     def pruefe(self) -> list[str]:
         f: list[str] = []
         if self.art not in ARTEN:
-            f.append(tr("Begrenzer: Art muss „fest“, „grenzen“ oder „sperre“ sein"))
+            f.append(tr("Grenze/Sperre: Art muss „fest“, „grenzen“ oder „sperre“ sein"))
             return f
         if self.ist_sperre:
             if self.sperr_richtung not in RICHTUNGEN:

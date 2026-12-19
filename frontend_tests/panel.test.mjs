@@ -409,7 +409,7 @@ test("Reiter Testen: Vorschau berechnet Datum/Uhrzeit und zeigt Ergebnis und Ver
   assert.match(root(panel).textContent, /nichts gefahren/);
 });
 
-test("Symbol und Farbe: bei Begrenzer wählbar (Auswahl und Symbolraster), bei Standard-Modi fest", async () => {
+test("Symbol und Farbe: bei Grenze/Sperre wählbar (Auswahl und Symbolraster), bei Standard-Modi fest", async () => {
   const INFO_SYMBOLE = {
     ...INFO,
     symbole: [{ schluessel: "katze", name: "Katze", icon: "mdi:cat" }, { schluessel: "weihnachten", name: "Weihnachten", icon: "mdi:pine-tree" }],
@@ -427,7 +427,7 @@ test("Symbol und Farbe: bei Begrenzer wählbar (Auswahl und Symbolraster), bei S
   await klick(panel, '[data-aktion="bearbeiten"]');
   await klick(panel, '[data-aktion="tab"][data-tab="modi"]');
   await klick(panel, '[data-aktion="modus-tab"][data-i="0"]');
-  assert.ok(finde(panel, '[data-pfad="modi.0.symbol"]'), "Begrenzer: Symbol wählbar");
+  assert.ok(finde(panel, '[data-pfad="modi.0.symbol"]'), "Grenze/Sperre: Symbol wählbar");
   assert.ok(finde(panel, '[data-pfad="modi.0.farbe"]'));
   await klick(panel, '[data-aktion="symbol-waehlen"][data-wert="katze"]');
   await eingabe(panel, "modi.0.farbe", "gruen");
@@ -442,7 +442,7 @@ test("Symbol und Farbe: bei Begrenzer wählbar (Auswahl und Symbolraster), bei S
 });
 function text2(p) { return p.shadowRoot.textContent.replace(/\s+/g, " "); }
 
-test("Antriebstest „Nur Fahrzeiten“: Auswahl, Stoppuhr, Durchläufe, Angekommen, Vorschläge mit Messwerten", async () => {
+test("Messfahrt „Nur Fahrzeiten“: Auswahl, Stoppuhr, Durchläufe, Angekommen, Vorschläge mit Messwerten", async () => {
   const daten = {
     name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "nein", fahrzeit_auf_s: null, fahrzeit_zu_s: null },
     standardposition: 100, kontakte: [], fensterzustaende: [], modi: [],
@@ -514,7 +514,7 @@ test("Antriebstest „Nur Fahrzeiten“: Auswahl, Stoppuhr, Durchläufe, Angekom
   assert.equal(gespeichert.cover.fahrzeit_auf_s, 27);
 });
 
-test("Antriebstest: nach einem Neustart zählt der gespeicherte Stand, nicht der von der Messung", async () => {
+test("Messfahrt: nach einem Neustart zählt der gespeicherte Stand, nicht der von der Messung", async () => {
   // Das gespeicherte Ergebnis bot schon Übernommenes wieder als „offen → ja“ an.
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "ja", position: "ja", stopp: null }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
@@ -539,7 +539,7 @@ test("Antriebstest: nach einem Neustart zählt der gespeicherte Stand, nicht der
   assert.ok(!finde(panel, "details.at-ergebnis").open, "alles übernommen und gespeichert: zugeklappt");
 });
 
-test("Antriebstest: Umfang „Nur Handbedienung“ und „Nur Sprünge“ schicken nur, was sie brauchen", async () => {
+test("Messfahrt: Umfang „Nur Handbedienung“ und „Nur Sprünge“ schicken nur, was sie brauchen", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "ja" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, aufrufe, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   const ursprung = hass.callWS;
@@ -571,7 +571,7 @@ test("Antriebstest: Umfang „Nur Handbedienung“ und „Nur Sprünge“ schick
   assert.equal(start.umfang, "spruenge");
 });
 
-test("Fahrzeiten zurücksetzen: im Antriebstest, fragt nach, leert auch das offene Formular", async () => {
+test("Fahrzeiten zurücksetzen: in der Messfahrt, fragt nach, leert auch das offene Formular", async () => {
   const daten = {
     name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "nein", fahrzeit_auf_s: 40, fahrzeit_zu_s: 38 },
     standardposition: 100, kontakte: [], fensterzustaende: [], modi: [],
@@ -621,18 +621,18 @@ test("Protokoll im Reiter Testen zeigt die Einträge des Sensors, neueste zuerst
   assert.ok(finde(panel, ".protokoll-zeile.warn-text"));
 });
 
-test("Übersicht: Etikett Testbetrieb/Aktiv folgt dem echten Schalter, nicht dem Startwert", async () => {
+test("Übersicht: Etikett Probebetrieb/Aktiv folgt dem echten Schalter, nicht dem Startwert", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero" }, standardposition: 100, testbetrieb: true, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   await warte();
   const etikett = () => finde(panel, ".rk-kopf .etikett").textContent.trim();
-  assert.equal(etikett(), "Testbetrieb", "ohne Schalter: der Startwert");
+  assert.equal(etikett(), "Probebetrieb", "ohne Schalter: der Startwert");
   panel.hass = { ...hass, states: { ...hass.states, "switch.buro_og_testbetrieb": { state: "off", attributes: {} } } };
   await warte();
-  assert.equal(etikett(), "Aktiv", "Schalter aus: aktiv, obwohl der Startwert „Testbetrieb“ sagt");
+  assert.equal(etikett(), "Aktiv", "Schalter aus: aktiv, obwohl der Startwert „Probebetrieb“ sagt");
   panel.hass = { ...hass, states: { ...hass.states, "switch.buro_og_testbetrieb": { state: "on", attributes: {} } } };
   await warte();
-  assert.equal(etikett(), "Testbetrieb");
+  assert.equal(etikett(), "Probebetrieb");
 });
 
 test("Übersicht: Entitäten kommen aus der Registry und stimmen auch nach einer Umbenennung", async () => {
@@ -648,7 +648,7 @@ test("Übersicht: Entitäten kommen aus der Registry und stimmen auch nach einer
   assert.match(root(panel).textContent, /0 %: Zeit: Zufahren/);
 });
 
-test("Cover wechseln: Prüfliste zum alten Antrieb, Fahrverhalten leeren, Testbetrieb vorausgewählt", async () => {
+test("Cover wechseln: Prüfliste zum alten Antrieb, Antriebswerte leeren, Probebetrieb vorausgewählt", async () => {
   const daten = JSON.parse(fs.readFileSync(path.join(hier, "payload_neu.json"), "utf8"));
   daten.cover = { ...daten.cover, entity_id: "cover.alt", fahrzeit_auf_s: 31, invertiert: true, stopp: "ja", meldeverzoegerung_s: 2 };
   const { panel, aufrufe } = neuesPanel({ liste: [{ id: "a", daten }], speichernAntwort: { ok: true, id: "a" } });
@@ -664,7 +664,7 @@ test("Cover wechseln: Prüfliste zum alten Antrieb, Fahrverhalten leeren, Testbe
   await klick(panel, '[data-aktion="fahrzeiten-leeren"]');
   const danach = finde(panel, ".cover-wechsel").textContent;
   assert.doesNotMatch(danach, /Fahrzeit auf|Stopp möglich|Verzögerung/);
-  assert.match(danach, /Richtung invertiert/, "die Richtung gehört zur Montage, nicht zum Fahrverhalten");
+  assert.match(danach, /Richtung invertiert/, "die Richtung gehört zur Montage, nicht zu den Antriebswerten");
   assert.ok(!finde(panel, '[data-aktion="fahrzeiten-leeren"]'), "nichts mehr zu leeren");
   assert.ok(finde(panel, '[data-aktion="test-nach-wechsel"]').checked);
   await klick(panel, '[data-aktion="speichern"]');
@@ -855,7 +855,7 @@ test("Assistent: geführte Fragen legen Kontakt und Modi an und speichern erst a
   await eingabe(panel, "fensterzustaende.0.verhalten.wert", 100);
   await klick(panel, '[data-aktion="as-weiter"]');
   await klick(panel, '[data-aktion="as-ja"]'); // Zeit
-  assert.equal(panel._entwurf.modi[0].einstellungen.plaene.winter.auffahren.aktiv, false, "wie im Editor: „Aktiv auffahren“ ist aus");
+  assert.equal(panel._entwurf.modi[0].einstellungen.plaene.winter.auffahren.aktiv, false, "wie im Editor: „Selbst auffahren (statt Standardposition)“ ist aus");
   await klick(panel, '[data-aktion="as-weiter"]');
   assert.match(text2(panel), /Bitte noch ausfüllen: Winter: Position beim Zufahren/);
   await eingabe(panel, "modi.0.einstellungen.plaene.winter.zufahren.position", 0);
@@ -905,6 +905,20 @@ test("Assistent: geführte Fragen legen Kontakt und Modi an und speichern erst a
   assert.deepEqual(modusArten(panel), reihe);
   await klick(panel, '[data-aktion="as-tausch"][data-i="4"][title="Nach oben"]');
   assert.deepEqual(modusArten(panel).slice(3, 5), ["manuell", "wetterschutz"]);
+  // ziehen: oberster Modus am Griff packen und ganz nach unten ziehen
+  const erster = modusArten(panel)[0];
+  finde(panel, '[data-rf-griff="0"][data-rf-art="modi"]').dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+  window.dispatchEvent(new window.MouseEvent("pointermove", { clientY: 5000 }));
+  window.dispatchEvent(new window.MouseEvent("pointerup", {}));
+  await warte();
+  assert.equal(modusArten(panel).at(-1), erster, "der erste Modus steht nach dem Ziehen ganz unten");
+  // und wieder zurück nach oben
+  const letzter = modusArten(panel).length - 1;
+  finde(panel, `[data-rf-griff="${letzter}"][data-rf-art="modi"]`).dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+  window.dispatchEvent(new window.MouseEvent("pointermove", { clientY: -5000 }));
+  window.dispatchEvent(new window.MouseEvent("pointerup", {}));
+  await warte();
+  assert.equal(modusArten(panel)[0], erster);
   await klick(panel, '[data-aktion="as-weiter"]');
   assert.match(text2(panel), /Passt alles\?/);
   assert.ok(!aufrufe.some((m) => m.type === "shuttermind/speichern"), "vorher wird nichts gespeichert");
@@ -1191,7 +1205,7 @@ test("Laden ohne Verbindung: verständliche Meldung, kein „Willkommen“, läd
   panel.remove();
 });
 
-test("Assistent: Fahrverhalten im ersten Schritt, Handbedienung sichtbar und nicht aus der Vorlage kopiert", async () => {
+test("Assistent: Antriebswerte im ersten Schritt, Handbedienung sichtbar und nicht aus der Vorlage kopiert", async () => {
   const daten = vorlage();
   daten.cover.handbedienung = "befehle";
   const { panel } = neuesPanel({ liste: [{ id: "a", daten }] });
@@ -1200,7 +1214,7 @@ test("Assistent: Fahrverhalten im ersten Schritt, Handbedienung sichtbar und nic
   await klick(panel, '[data-aktion="as-start"][data-wert="a"]');
   assert.equal(panel._as.schritt, "antrieb");
   const auswahl = finde(panel, '[data-pfad="cover.handbedienung"]');
-  assert.equal(auswahl.value, "", "bleibt offen, bis der Antriebstest des neuen Antriebs sie klärt");
+  assert.equal(auswahl.value, "", "bleibt offen, bis die Messfahrt des neuen Antriebs sie klärt");
   assert.equal(auswahl.closest("details"), null, "ohne Aufklappen sichtbar");
   assert.equal(panel._entwurf.cover.fahrzeit_auf_s, null, "Fahrzeiten werden nicht kopiert");
   const klappe = finde(panel, 'details[data-abschnitt="as-fahren"]');
@@ -1243,7 +1257,7 @@ test("Nachladen nach einem Fehler wirft niemanden aus dem Assistenten; leere Fel
   panel.remove();
 });
 
-test("Begrenzer: „Mindestposition geht vor“ bleibt nur mit Mindestposition erhalten", () => {
+test("Grenze/Sperre: „Mindestposition geht vor“ bleibt nur mit Mindestposition erhalten", () => {
   const e = { ...modul.leereBegrenzerEinstellungen(), min_position: "38", min_vorrang: true };
   modul.bereinigeBegrenzer(e);
   assert.equal(e.min_vorrang, true);
@@ -1347,7 +1361,7 @@ test("Plausibilitätshinweise: Zähler in der Liste, Box im Editor, Ausblenden u
       aufrufe.push(msg);
       return { hinweise: [
         { schluessel: "verdeckt:zeit", art: "verdeckt", text: "„Zeit“ kommt nie zum Zug", modus_id: "zeit", ausgeblendet: false },
-        { schluessel: "testbetrieb", art: "testbetrieb", text: "Testbetrieb ist an", modus_id: null, ausgeblendet: true },
+        { schluessel: "testbetrieb", art: "testbetrieb", text: "Probebetrieb ist an", modus_id: null, ausgeblendet: true },
       ] };
     }
     if (msg.type === "shuttermind/hinweis_ausblenden") {
@@ -1434,7 +1448,7 @@ test("FRITZ!Box-Cover: Verzögerung der Rückmeldung wird vorgeschlagen, eine ei
   assert.equal(modul.schlageMeldeverzoegerungVor(entwurf, {}), false);
 });
 
-test("Antriebstest: Optionen, anderes Cover derselben Plattform, Schritt von Hand, Vorschläge übernehmen", async () => {
+test("Messfahrt: Optionen, anderes Cover derselben Plattform, Schritt von Hand, Vorschläge übernehmen", async () => {
   const daten = {
     name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "auto", fahrzeit_auf_s: null, fahrzeit_zu_s: null, handbedienung: "rueckmeldung", meldeverzoegerung_s: 0 },
     standardposition: 100, kontakte: [], fensterzustaende: [], modi: [],
@@ -1455,7 +1469,7 @@ test("Antriebstest: Optionen, anderes Cover derselben Plattform, Schritt von Han
   await warte();
   await klick(panel, '[data-aktion="bearbeiten"]');
   await klick(panel, '[data-aktion="tab"][data-tab="testen"]');
-  assert.match(root(panel).textContent, /Antriebstest/);
+  assert.match(root(panel).textContent, /Messfahrt/);
   assert.equal(finde(panel, '[data-at="hand"]').value, "hand", "Schritt von Hand ist vorgewählt");
   assert.ok(!finde(panel, '[data-at="fremd"]'), "anderes Cover erst nach dem Haken");
   await klick(panel, '[data-aktion="at-fremd-an"]');
@@ -1511,8 +1525,9 @@ test("Antriebstest: Optionen, anderes Cover derselben Plattform, Schritt von Han
   assert.equal(gespeichert.cover.fahrzeit_zu_s, null);
 });
 
-test("Antriebstest: Werte der Vorschläge lesbar", () => {
-  assert.equal(modul.atWert("handbedienung", "befehle"), "Befehlen in Home Assistant");
+test("Messfahrt: Werte der Vorschläge lesbar", () => {
+  assert.equal(modul.atWert("handbedienung", "befehle"), "Nur über Home Assistant");
+  assert.equal(modul.atWert("handbedienung", "rueckmeldung"), "Auch am Antrieb selbst", "alter gespeicherter Wert, neue Beschriftung");
   assert.equal(modul.atWert("position", "auto"), "offen", "altes „auto“ gilt als offen");
   assert.equal(modul.atWert("stopp", "ja"), "ja");
   assert.equal(modul.atWert("meldeverzoegerung_s", null), "offen");
@@ -1580,7 +1595,7 @@ test("Fortschritt: Schritte zusammenfassen, m:ss, Namen der Durchläufe, Dauer",
   assert.equal(modul.atDauerMin({ umfang: "fahrzeit", durchlaeufe: 3, pause_s: 120, fahrzeit_s: 50 }), 10);  // 3 × 2 × 60 + 2 × 120
 });
 
-test("Fahrverhalten: offene Felder erkennen (auch altes „auto“)", () => {
+test("Antriebswerte: offene Felder erkennen (auch altes „auto“)", () => {
   assert.deepEqual(modul.fahrverhaltenOffen({ fahrstatus: "ja", position: "auto", stopp: "", handbedienung: "befehle" }), ["Position anfahrbar", "Stopp möglich"]);
   assert.deepEqual(modul.fahrverhaltenOffen({ fahrstatus: "nein", position: "nein", stopp: "ja", handbedienung: "rueckmeldung" }), []);
   const leer = modul.leererRollladen().cover;
@@ -1599,7 +1614,7 @@ test("Übersicht: Etikett „Test läuft“", async () => {
   assert.equal(finde(panel, ".etikett.laeuft").textContent, "🔧 Test läuft");
 });
 
-test("Antriebstest: Countdown in der Pause zwischen den Durchläufen", async () => {
+test("Messfahrt: Countdown in der Pause zwischen den Durchläufen", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "ja" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   await warte();
@@ -1621,14 +1636,14 @@ test("Antriebstest: Countdown in der Pause zwischen den Durchläufen", async () 
   assert.equal(panel._uhr, null, "Takt beim Entfernen gestoppt");
 });
 
-test("Fahrverhalten: Kasten „unvollständig“, Pflicht ohne Fahrstatus, leere Auswahl", async () => {
+test("Antriebswerte: Kasten „unvollständig“, Pflicht ohne Fahrstatus, leere Auswahl", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "nein", position: "auto" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel } = neuesPanel({ liste: [{ id: "r1", daten }] });
   await warte();
   await klick(panel, '[data-aktion="bearbeiten"]');
   const kasten = finde(panel, "[data-fahrverhalten-offen]");
   assert.ok(kasten, "Kasten sichtbar");
-  assert.deepEqual([...kasten.querySelectorAll("li")].map((li) => li.textContent).slice(-3), ["Position anfahrbar", "Stopp möglich", "Handbedienung erkennen an"]);
+  assert.deepEqual([...kasten.querySelectorAll("li")].map((li) => li.textContent).slice(-3), ["Position anfahrbar", "Stopp möglich", "Art der Bedienung"]);
   assert.equal(finde(panel, '[data-feld="cover.position"]').value, "", "altes „auto“ zeigt „noch offen“");
   assert.ok(![...finde(panel, '[data-feld="cover.position"]').options].some((o) => o.value === "auto"), "kein „automatisch“ mehr");
   assert.match(finde(panel, '[data-feld="cover.meldeverzoegerung_s"]').closest(".feld").textContent, /\(Pflicht\)/);
@@ -1636,7 +1651,7 @@ test("Fahrverhalten: Kasten „unvollständig“, Pflicht ohne Fahrstatus, leere
   assert.equal(panel._tab, "testen");
 });
 
-test("Antriebstest-Karte: nicht angekommene Fahrten mit Außentemperatur", async () => {
+test("Messfahrt-Karte: nicht angekommene Fahrten mit Außentemperatur", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "ja" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   await warte();
@@ -1655,7 +1670,7 @@ test("Antriebstest-Karte: nicht angekommene Fahrten mit Außentemperatur", async
   assert.match(text, /sollte auf 100 %, stand auf 30 % bei 5 °C(?! –)/);
 });
 
-test("Antriebstest: „Keine Bedienung am Rollladen“ statt Schritt von Hand", async () => {
+test("Messfahrt: „Keine Bedienung am Rollladen“ statt Schritt von Hand", async () => {
   const daten = { name: "Büro OG", cover: { entity_id: "cover.buero", fahrstatus: "ja" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] };
   const { panel, aufrufe } = neuesPanel({ liste: [{ id: "r1", daten }] });
   await warte();
@@ -1665,14 +1680,14 @@ test("Antriebstest: „Keine Bedienung am Rollladen“ statt Schritt von Hand", 
   auswahl.value = "keine";
   auswahl.dispatchEvent(new window.Event("change", { bubbles: true }));
   await warte();
-  assert.match(finde(panel, '[data-at="hand"]').closest(".feld").textContent, /Befehlen in Home Assistant/);
+  assert.match(finde(panel, '[data-at="hand"]').closest(".feld").textContent, /Nur über Home Assistant/);
   await klick(panel, '[data-aktion="at-start"]');
   const start = aufrufe.find((a) => a.type === "shuttermind/antriebstest");
   assert.equal(start.hand, false);
   assert.equal(start.keine_bedienung, true);
 });
 
-test("Reiter im Rollladen: Testen mit Antriebstest und Testwerkzeug, Diagnose mit Diagnose-Karte und Protokoll", async () => {
+test("Reiter im Rollladen: Testen mit Messfahrt und Testwerkzeug, Diagnose mit Diagnose-Karte und Protokoll", async () => {
   const daten = {
     name: "Büro OG", cover: { entity_id: "cover.buero" }, standardposition: 100, kontakte: [], fensterzustaende: [],
     fenster_modus: {},
@@ -1688,7 +1703,7 @@ test("Reiter im Rollladen: Testen mit Antriebstest und Testwerkzeug, Diagnose mi
   assert.match(diag.textContent, /Die letzten 20 Ereignisse/);
   const testen = finde(panel, '[data-tab-panel="testen"]');
   assert.ok(testen.hidden);
-  assert.match(testen.textContent, /Antriebstest/);
+  assert.match(testen.textContent, /Messfahrt/);
   assert.match(testen.textContent, /Modus festhalten/);
   assert.doesNotMatch(testen.textContent, /warum steht/);
 });
@@ -1713,7 +1728,7 @@ test("Einstellungen in Reitern: Wechsel zeigt nur den gewählten, Felder bleiben
 
 const DG_ROLLLADEN = {
   art: "rollladen", id: "r1", name: "Büro OG", version: "1.0", zeit: "10.12. 12:00:00",
-  auffaelligkeiten: [{ stufe: "fehler", text: "Kontakt „Fenster“ fehlt in Home Assistant" }, { stufe: "info", text: "Testbetrieb ist an" }],
+  auffaelligkeiten: [{ stufe: "fehler", text: "Kontakt „Fenster“ fehlt in Home Assistant" }, { stufe: "info", text: "Probebetrieb ist an" }],
   jetzt: { Status: "Zeit", Ziel: "30 %", Automatik: true, Fahrplan: null },
   fahrverhalten: { "Fahrzeit auf": "25 s" },
   blockaden: [{ zeit: "10.12. 08:00:00", text: "Ziel 0 %, stehen geblieben bei 20 %" }],
@@ -1841,7 +1856,20 @@ test("Einfacher Modus: Feineinstellungen ausgeblendet, abweichende sichtbar und 
   const testen = finde(panel, '[data-tab-panel="testen"]');
   assert.ok(!testen.querySelector('[data-aktion="test-modus"]'), "Modus festhalten nur für Experten");
   assert.ok(testen.querySelector('[data-aktion="vorschau"]'), "Vorschau bleibt");
-  assert.match(testen.textContent, /Antriebstest/);
+  assert.match(testen.textContent, /Messfahrt/);
+});
+
+test("Einfacher Modus: Hinweis auf ausgeblendete Feineinstellungen im Rollladen und im Modus; im Expertenmodus nicht", async () => {
+  const { panel } = await einfachesPanel();
+  await klick(panel, '[data-aktion="bearbeiten"]');
+  const tipps = panel.shadowRoot.querySelectorAll("[data-expertentipp]");
+  assert.ok(tipps.length >= 2, "im Reiter Allgemein und in den Grundeinstellungen des Modus");
+  assert.match(tipps[0].textContent, /Expertenmodus.*Allgemein.*Darstellung/);
+  panel.remove();
+  const e = await einfachesPanel({ beta: true, experte: true, experimentell_gewaehlt: false, experimentell: false });
+  await klick(e.panel, '[data-aktion="bearbeiten"]');
+  assert.equal(e.panel.shadowRoot.querySelectorAll("[data-expertentipp]").length, 0);
+  e.panel.remove();
 });
 
 test("Einfacher Modus: Modus-Felder erscheinen, wenn sie vom Standard abweichen", async () => {
@@ -1879,8 +1907,8 @@ test("Beta im Expertenmodus: Schalter für Experimentelles; Expertenmodus aus bl
 
 test("Hilfetexte: im Expertenmodus gekürzt mit „?“, im einfachen Modus ganz", async () => {
   assert.equal(modul.hilfeTeilen("Kurz."), null);
-  const lang = "Wird mit dem Antriebstest ermittelt. Rückmeldungen des Antriebs: jede Bewegung ohne Befehl zählt, auch Fernbedienung und App.";
-  assert.deepEqual(modul.hilfeTeilen(lang), { kurz: "Wird mit dem Antriebstest ermittelt.", rest: lang.slice(36) });
+  const lang = "Wird mit der Messfahrt ermittelt. Rückmeldungen des Antriebs: jede Bewegung ohne Befehl zählt, auch Fernbedienung und App.";
+  assert.deepEqual(modul.hilfeTeilen(lang), { kurz: "Wird mit der Messfahrt ermittelt.", rest: lang.slice("Wird mit der Messfahrt ermittelt.".length) });
   assert.equal(modul.hilfeTeilen("z. B. eins. Zwei"), null, "zu kurz zum Teilen");
   const abk = "Hierhin fährt der Rollladen, wenn kein Modus etwas will (z. B. morgens nach dem Zufahren). 100 % = ganz offen. Gilt nur, wenn der Automatik-Schalter an ist.";
   assert.equal(modul.hilfeTeilen(abk).kurz, "Hierhin fährt der Rollladen, wenn kein Modus etwas will (z. B. morgens nach dem Zufahren).", "nicht nach „z.“ und nicht in der Klammer");
@@ -2784,7 +2812,7 @@ test("Jalousie: Lamellen-Felder bei Zeit und Hitzeschutz, beim Rollladen nicht; 
   assert.match(modul.planText(INFO, "winter", { ...zeit.einstellungen.plaene.winter, aktiv: true }), /\(Lamellen 40 %\)/);
 });
 
-test("Jalousie außen oder innen: Wetterschutz nach oben, Lamellen auch bei Fenster, Begrenzer und Alarm", async () => {
+test("Jalousie außen oder innen: Wetterschutz nach oben, Lamellen auch bei Fenster, Grenze/Sperre und Alarm", async () => {
   const jal = { id: "j", daten: { name: "Büro", behangtyp: "jalousie", cover: { entity_id: "cover.buero" }, standardposition: 100, kontakte: [], fensterzustaende: [], modi: [] } };
   const { panel } = neuesPanel({ liste: [jal] });
   await warte();
@@ -2921,7 +2949,7 @@ test("Sprache: Editor (Allgemein, Fenster, Modus-Übersicht) englisch; neuer Mod
   modul.setzeSprache({ language: "de" });
 });
 
-test("Sprache: Modi Zeit, Manuell, Schlummer, Begrenzer, Sonderzeitraum und Wandschalter englisch", async () => {
+test("Sprache: Modi Zeit, Manuell, Schlummer, Grenze/Sperre, Sonderzeitraum und Wandschalter englisch", async () => {
   const daten = { name: "Office", cover: { entity_id: "cover.buero" }, modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   panel.hass = { ...hass, language: "en" };
@@ -3019,7 +3047,7 @@ test("Sprache: Einrichtungsassistent englisch, leer und als Kopie", async () => 
   modul.setzeSprache({ language: "de" });
 });
 
-test("Sprache: Testen-Reiter und Antriebstest englisch", async () => {
+test("Sprache: Testen-Reiter und Messfahrt englisch", async () => {
   const daten = { name: "Office", cover: { entity_id: "cover.buero", fahrzeit_auf_s: 20 }, modi: [] };
   const { panel, hass } = neuesPanel({ liste: [{ id: "r1", daten }] });
   panel.hass = { ...hass, language: "en" };
@@ -3049,7 +3077,7 @@ test("Sprache: Testen-Reiter und Antriebstest englisch", async () => {
   await zeige({ status: "fertig", text: "Done", zeit: "2026-12-10T10:00:00Z", ergebnis: { umfang: "komplett", fahrzeit_zu_s: 26.4, hinweise: [],
     vorschlaege: [{ feld: "handbedienung", wert: "befehle", grund: "g" }, { feld: "stopp", wert: "ja", grund: "g" }] } });
   assert.deepEqual(deutsch(), []);
-  assert.match(finde(panel, "[data-at-vorschlaege]").textContent, /not set → Commands in Home Assistant/);
+  assert.match(finde(panel, "[data-at-vorschlaege]").textContent, /not set → Only via Home Assistant/);
   panel.remove();
   modul.setzeSprache({ language: "de" });
   assert.equal(modul.atWert("stopp", null), "offen");
@@ -3105,6 +3133,163 @@ test("Reiterleiste: alte Position bleibt, der gewählte Reiter bleibt sichtbar",
   assert.equal(modul.leisteScroll(344, 390, 20, 80), 20, "links draußen: an seinen Anfang");
 });
 
+test("Reiterleiste: Verlauf am Rand nur, wo es seitlich weitergeht", () => {
+  const leiste = (scrollLeft, scrollWidth, clientWidth) => {
+    const k = new Set();
+    return { scrollLeft, scrollWidth, clientWidth, classList: { toggle: (n, an) => (an ? k.add(n) : k.delete(n)), has: (n) => k.has(n) } };
+  };
+  const pruefe = (l) => { modul.leistenRand(l); return [l.classList.has("mehr-links"), l.classList.has("mehr-rechts")]; };
+  assert.deepEqual(pruefe(leiste(0, 390, 390)), [false, false], "passt komplett: kein Verlauf");
+  assert.deepEqual(pruefe(leiste(0, 700, 390)), [false, true], "Anfang: nur rechts");
+  assert.deepEqual(pruefe(leiste(150, 700, 390)), [true, true], "Mitte: beidseitig");
+  assert.deepEqual(pruefe(leiste(310, 700, 390)), [true, false], "Ende: nur links");
+});
+
+test("Reiter: Symbol und Name getrennt, damit schmale Bildschirme nur das Symbol zeigen", () => {
+  assert.deepEqual(modul.reiterTeile("🔧 Testen"), { symbol: "🔧", name: "Testen" });
+  assert.deepEqual(modul.reiterTeile("🧩 Modi (6)"), { symbol: "🧩", name: "Modi (6)" });
+  assert.deepEqual(modul.reiterTeile("⚙️ Allgemein"), { symbol: "⚙️", name: "Allgemein" });
+  assert.deepEqual(modul.reiterTeile("Allgemein"), { symbol: "", name: "Allgemein" }, "ohne Symbol bleibt der Name");
+  assert.deepEqual(modul.reiterTeile("Fenster 2"), { symbol: "", name: "Fenster 2" }, "ein Wort ist kein Symbol");
+  assert.match(modul.reiterInhalt("🔧 Testen"), /<span class="r-symbol">🔧<\/span><span class="r-name"> Testen<\/span>/);
+  assert.equal(modul.reiterInhalt("A <b>"), "A &lt;b>", "kein HTML durchlassen");
+});
+
+test("Seitenwechsel beginnt oben; die Liste springt zurück an ihre Stelle", () => {
+  const merker = {};
+  assert.equal(modul.scrollZiel(undefined, "liste", 0, merker), 0, "erstes Zeichnen: unverändert");
+  assert.equal(modul.scrollZiel("liste", "liste", 480, merker), 480, "gleiche Seite: Stelle bleibt");
+  assert.equal(modul.scrollZiel("liste", "bearbeiten:bad", 480, merker), 0, "Rollladen öffnen: oben");
+  assert.equal(modul.scrollZiel("bearbeiten:bad", "bearbeiten:bad", 900, merker), 900, "im Editor scrollen und neu zeichnen: bleibt");
+  assert.equal(modul.scrollZiel("bearbeiten:bad", "liste", 900, merker), 480, "zurück zur Liste: alte Stelle");
+  assert.equal(modul.scrollZiel("assistent:antrieb", "assistent:fenster", 300, merker), 0, "nächster Assistent-Schritt: oben");
+});
+
+test("Noch zu tun: Außentemperatur nur, wenn ein Modus sie braucht; Land in Kleinbuchstaben wird erkannt", () => {
+  assert.deepEqual(modul.nochZuTun(["aussentemperatur", "bundesland"], 1, false).map((x) => x.schluessel), ["bundesland"]);
+  assert.deepEqual(modul.nochZuTun(["aussentemperatur"], 1, true).map((x) => x.schluessel), ["aussentemperatur"]);
+  assert.ok(modul.landOptionen("at", "DE").some(([c]) => c === "AT"), "die Auswahl kennt AT; das Panel reicht Großbuchstaben");
+});
+
+test("Probebetrieb beenden: findet den neuen Schalternamen, sonst Meldung statt Fehlaufruf", async () => {
+  const { panel, hass } = neuesPanel({ liste: [{ id: "a", daten: { name: "Büro", cover: { entity_id: "cover.buero" }, kontakte: [], fensterzustaende: [], modi: [], testbetrieb: true }, entitaeten: {} }] });
+  await warte();
+  const aufrufe = [];
+  panel._hass.callService = async (d, s, daten) => { aufrufe.push([d, s, daten.entity_id]); };
+  await panel._testbetriebSchalten("a", false);
+  assert.deepEqual(aufrufe, [], "ohne vorhandenen Schalter kein Aufruf ins Leere");
+  assert.match(panel._meldung, /noch nicht angelegt/);
+  panel._hass.states["switch.buro_probebetrieb"] = { state: "on", attributes: {} };
+  await panel._testbetriebSchalten("a", false);
+  assert.deepEqual(aufrufe, [["switch", "turn_off", "switch.buro_probebetrieb"]]);
+  panel.remove();
+});
+
+test("Noch zu tun: nur mit Rollladen, nur bekannte Schlüssel, mit Reiter", () => {
+  assert.deepEqual(modul.nochZuTun(["aussentemperatur"], 0), [], "ohne Rollladen führt der Willkommenstext");
+  assert.deepEqual(modul.nochZuTun(undefined, 2), [], "ohne Angabe kein Hinweis");
+  assert.deepEqual(modul.nochZuTun([], 2), []);
+  const z = modul.nochZuTun(["aussentemperatur", "unbekannt", "bundesland"], 1);
+  assert.deepEqual(z.map((x) => [x.schluessel, x.reiter]), [["aussentemperatur", "wetter"], ["bundesland", "allgemein"]]);
+});
+
+test("Messfahrt-Stand: fehlt, bereit zum Scharfschalten, oder nichts", () => {
+  const voll = { cover: { fahrstatus: "ja", position: "ja", stopp: "ja", handbedienung: "befehle" } };
+  const offen = { cover: { fahrstatus: "auto" } };
+  assert.equal(modul.antriebstestStand(offen, true), "fehlt");
+  assert.equal(modul.antriebstestStand(offen, false), "fehlt", "auch im Betrieb: Antriebswerte fehlen");
+  assert.equal(modul.antriebstestStand(undefined, true), "fehlt");
+  const rest = Object.keys(modul.FAHRVERHALTEN).filter((k) => !(k in voll.cover));
+  for (const k of rest) voll.cover[k] = "ja";
+  assert.equal(modul.antriebstestStand(voll, true), "bereit");
+  assert.equal(modul.antriebstestStand(voll, false), "");
+});
+
+test("Probebetrieb im Panel beenden: erst wenn die Antriebswerte bekannt sind; schaltet den Schalter des Geräts", async () => {
+  const voll = { fahrstatus: "ja", position: "ja", stopp: "ja", handbedienung: "befehle" };
+  const rl = (cover) => ({ id: "a", daten: { name: "Büro", testbetrieb: true, cover: { entity_id: "cover.buero", ...cover }, kontakte: [], fensterzustaende: [], modi: [] }, entitaeten: { testbetrieb: "switch.buero_testbetrieb" } });
+  const { panel, hass } = neuesPanel({ liste: [rl({})] });
+  await warte();
+  assert.match(panel._htmlProbebetriebZeile("a"), /data-an="0" disabled/, "Antriebswerte offen: Beenden gesperrt");
+  const { panel: p2, hass: h2 } = neuesPanel({ liste: [rl(voll)] });
+  await warte();
+  const gerufen = [];
+  h2.callService = async (domain, dienst, daten) => { gerufen.push([domain, dienst, daten.entity_id]); };
+  assert.doesNotMatch(p2._htmlProbebetriebZeile("a"), /disabled/);
+  await p2._testbetriebSchalten("a", false);
+  assert.deepEqual(gerufen, [["switch", "turn_off", "switch.buero_testbetrieb"]]);
+  h2.callService = async () => { throw new Error("nicht erlaubt"); };
+  await p2._testbetriebSchalten("a", false);
+  assert.match(p2._meldung, /nicht erlaubt/, "Fehler erscheint als Meldung");
+  assert.ok(panel && hass);
+});
+
+test("Pläne: ausgeschaltete Bereiche sind ausgegraut und gesperrt, eingeschaltete nicht", async () => {
+  const { panel } = neuesPanel();
+  await warte();
+  await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
+  await eingabe(panel, "name", "Büro OG");
+  await klick(panel, '[data-aktion="modus-neu"][data-typ="zeit"]');
+  await klick(panel, '[data-aktion="unter-tab"][data-wert="sommer"]');
+  const sommerFeld = '[data-pfad="modi.0.einstellungen.plaene.sommer.zufahren.position"]';
+  const sommer = finde(panel, sommerFeld)?.closest("fieldset");
+  assert.ok(sommer, "Plan-Inhalt liegt in einem abhängigen Bereich");
+  assert.equal(sommer.classList.contains("ausgegraut"), true, "Sommer-Plan ist neu aus");
+  assert.equal(sommer.disabled, true, "Felder sind gesperrt");
+  await eingabe(panel, "modi.0.einstellungen.plaene.sommer.aktiv", true);
+  const an = finde(panel, sommerFeld).closest("fieldset");
+  assert.equal(an.classList.contains("ausgegraut"), false, "eingeschaltet: nicht ausgegraut");
+  assert.equal(an.disabled, false);
+
+  // „Selbst auffahren (statt Standardposition)“: Felder bleiben sichtbar, aber gesperrt, solange es aus ist
+  const auf = finde(panel, '[data-pfad="modi.0.einstellungen.plaene.sommer.auffahren.position"]');
+  assert.ok(auf, "Auffahr-Felder sind auch bei „aus“ zu sehen");
+  assert.equal(auf.closest("fieldset").disabled, true);
+
+  // „Modus aktiv“ aus: alles außer Name, Schalter und Entfernen ist gesperrt
+  await eingabe(panel, "modi.0.aktiv", false);
+  assert.equal(finde(panel, '[data-pfad="modi.0.name"]').closest("fieldset"), null, "Name bleibt bedienbar");
+  assert.equal(finde(panel, '[data-pfad="modi.0.aktiv"]').closest("fieldset"), null, "Schalter bleibt bedienbar");
+  assert.equal(finde(panel, '[data-pfad="modi.0.einstellungen.plaene.winter.zufahren.position"]').closest("fieldset[disabled]") !== null, true, "gesperrt durch den Modus-Bereich");
+  await eingabe(panel, "modi.0.aktiv", true);
+  assert.equal(finde(panel, '[data-pfad="modi.0.name"]').closest("fieldset"), null);
+});
+
+test("Sommer-Plan wie Winter-Plan: Felder gesperrt, Winter-Werte sichtbar, Text vom Winter", async () => {
+  const { panel } = neuesPanel();
+  await warte();
+  await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
+  await eingabe(panel, "name", "Büro OG");
+  await klick(panel, '[data-aktion="modus-neu"][data-typ="zeit"]');
+  panel._as.schritt = "zeit"; panel._zeichne(); await warte();
+  assert.match(root(panel).textContent, /Der Sommer-Plan ist ausgeschaltet/, "Hinweis im Zeit-Schritt");
+  await klick(panel, '[data-aktion="unter-tab"][data-wert="sommer"]');
+  const feld = '[data-pfad="modi.0.einstellungen.plaene.sommer.zufahren.position"]';
+  await klick(panel, '[data-aktion="unter-tab"][data-wert="winter"]');
+  await eingabe(panel, "modi.0.einstellungen.plaene.winter.zufahren.position", 33);
+  await klick(panel, '[data-aktion="unter-tab"][data-wert="sommer"]');
+  await eingabe(panel, "modi.0.einstellungen.sommer_wie_winter", true);
+  const f = finde(panel, feld);
+  assert.equal(f.value, "33", "zeigt den Wert vom Winter");
+  assert.ok(f.closest("fieldset[disabled]"), "gesperrt");
+  assert.doesNotMatch(root(panel).textContent, /Der Sommer-Plan ist ausgeschaltet/, "mit „wie Winter“ kein Hinweis");
+  assert.equal(modul.planVon({ sommer_wie_winter: true, plaene: { winter: 1, sommer: 2 } }, "sommer"), 1);
+  assert.equal(modul.planVon({ sommer_wie_winter: false, plaene: { winter: 1, sommer: 2 } }, "sommer"), 2);
+});
+
+test("Wandschalter: Aktionen sind ausgegraut, wenn Shuttermind nicht auf Tastendruck fährt", async () => {
+  const { panel } = neuesPanel();
+  await warte();
+  await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
+  await klick(panel, '[data-aktion="modus-neu"][data-typ="manuell"]');
+  await klick(panel, '[data-aktion="wand-neu"]');
+  const aktion = () => finde(panel, '[data-pfad="modi.0.einstellungen.wandschalter.0.aktionen.auf.kurz"]');
+  assert.equal(aktion().closest("fieldset.abhaengig").disabled, false);
+  await eingabe(panel, "modi.0.einstellungen.wandschalter_fahren", false);
+  assert.equal(aktion().closest("fieldset.abhaengig").disabled, true);
+  assert.equal(aktion().closest("fieldset.abhaengig").classList.contains("ausgegraut"), true);
+});
+
 test("Angelerntes wird in der Sprache des Benutzers beschrieben", () => {
   const g = { typ: "ereignis", kurz: "press_short", lang: "press_long", beschreibung: "Ereignis-Taster: kurz „press_short“, lang „press_long“" };
   assert.equal(modul.anlernText(g), g.beschreibung);
@@ -3115,7 +3300,7 @@ test("Angelerntes wird in der Sprache des Benutzers beschrieben", () => {
   modul.setzeSprache({ language: "de" });
 });
 
-test("Fahrverhalten unvollständig: die offenen Punkte stehen als Liste", () => {
+test("Antriebswerte unvollständig: die offenen Punkte stehen als Liste", () => {
   const { panel } = neuesPanel();
   const div = document.createElement("div");
   div.innerHTML = panel._htmlFahrverhaltenOffen({ cover: {} });
@@ -3129,4 +3314,75 @@ test("Englische Wörter für Markise und Jalousie: Panel und Karten wie die Steu
   for (const [art, vorher, nachher] of beispiele) assert.equal(modul.behangText(vorher, art), nachher);
   assert.equal(modul.behangText("All roller shutters", "gemischt"), "All roller shutters and awnings");
   modul.setzeSprache({ language: "de" });
+});
+
+test("Handy: Vorschläge zu einem Feld stehen als Liste direkt darunter, nicht als Leiste über der Tastatur", async () => {
+  const alt = window.matchMedia;
+  window.matchMedia = (q) => ({ matches: q.includes("coarse") });
+  try {
+    const { panel, hass } = neuesPanel();
+    hass.states["cover.buero"] = { state: "open", attributes: { friendly_name: "Büro" } };
+    hass.states["cover.bad"] = { state: "open", attributes: { friendly_name: "Bad" } };
+    await warte();
+    await klick(panel, '[data-aktion="assistent"]');
+    await klick(panel, '[data-aktion="as-start"]');
+    const feld = finde(panel, '[data-pfad="cover.entity_id"]');
+    assert.equal(feld.getAttribute("list"), null, "die Leiste des Browsers ist abgeschaltet");
+    feld.value = "";
+    feld.dispatchEvent(new window.Event("input", { bubbles: true }));
+    const zeilen = () => alle(panel, ".vorschlaege .vorschlag");
+    assert.equal(feld.nextElementSibling.className, "vorschlaege", "direkt unter dem Feld");
+    assert.deepEqual(zeilen().map((z) => z.querySelector("b").textContent).sort(), ["cover.bad", "cover.buero"]);
+    feld.value = "bad";
+    feld.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.deepEqual(zeilen().map((z) => z.querySelector("b").textContent), ["cover.bad"]);
+    zeilen()[0].dispatchEvent(new window.Event("click", { bubbles: true }));
+    await warte();
+    assert.equal(panel._entwurf.cover.entity_id, "cover.bad");
+    panel.remove();
+  } finally {
+    window.matchMedia = alt;
+  }
+});
+
+test("Am Rechner bleibt die Auswahl des Browsers (datalist)", async () => {
+  const { panel } = neuesPanel();
+  await warte();
+  await klick(panel, '[data-aktion="assistent"]');
+  await klick(panel, '[data-aktion="as-start"]');
+  assert.equal(finde(panel, '[data-pfad="cover.entity_id"]').getAttribute("list"), "dl-cover");
+  panel.remove();
+});
+
+test("Zeit-Modus in der Modus-Liste: nennt Zufahren und danach Auffahren bzw. Standardposition", async () => {
+  const { panel } = neuesPanel();
+  await warte();
+  panel._entwurf = { standardposition: 100 };
+  const plan = (auffahrenAktiv) => ({
+    aktiv: true,
+    zufahren: { zeitpunkt: { art: "uhrzeit", wert: "20:00" }, position: 0 },
+    auffahren: { aktiv: auffahrenAktiv, zeitpunkt: { art: "uhrzeit", wert: "07:30" }, position: 80, frei: { art: "gleich" } },
+  });
+  const modus = (auf) => ({ typ: "zeit", einstellungen: { plaene: { winter: plan(auf), sommer: { ...plan(auf), aktiv: false } } } });
+  assert.match(panel._modusKurzText(modus(true)), /zufahren ab 20:00 Uhr auf 0 %.*ab 07:30 Uhr wieder auf 80 %/);
+  assert.match(panel._modusKurzText(modus(false)), /zufahren ab 20:00 Uhr auf 0 %.*ab 07:30 Uhr Standardposition \(100 %\)/);
+  panel.remove();
+});
+
+test("Kopfzeile: Version, Zwischenstand und Neustart-Hinweis nur mit Daten, ohne Stand nichts", async () => {
+  const { panel } = neuesPanel({ liste: [{ id: "a", daten: { name: "Büro", cover: { entity_id: "cover.buero" }, kontakte: [], fensterzustaende: [], modi: [], testbetrieb: false } }] });
+  await warte();
+  assert.equal(finde(panel, ".stand"), null, "ohne Antwort (Stand-Abfrage nicht vorhanden) bleibt die Kopfzeile wie bisher");
+  panel._stand = { version: "1.1.0", dev: false, commit: null, laeuft: null, neustart: false };
+  assert.equal(panel._htmlStand().match(/>([^<]*)</)[1], "v1.1.0", "Fremde Installation: nur die Version");
+  panel._stand = { version: "1.1.0", dev: true, commit: "abc1234", laeuft: "abc1234", neustart: false };
+  assert.match(panel._htmlStand(), />v1\.1\.0 · dev · abc1234</);
+  assert.doesNotMatch(panel._htmlStand(), /Neustart/);
+  panel._stand = { version: "1.1.0", dev: true, commit: "bbbbbbb", laeuft: "aaaaaaa", neustart: true };
+  assert.match(panel._htmlStand(), /Neustart nötig \(läuft noch: aaaaaaa\)/);
+  panel._stand = { version: "1.1.0", dev: true, commit: "bbbbbbb", laeuft: null, neustart: true };
+  assert.match(panel._htmlStand(), /Neustart nötig<\/b>/);
+  panel._stand = null;
+  assert.equal(panel._htmlStand(), "");
+  panel.remove();
 });

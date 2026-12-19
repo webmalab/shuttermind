@@ -3,7 +3,7 @@ Umbenennungen selbst nachziehen.
 
 Die Prüfung läuft nach dem Start von Home Assistant (mit Wartezeit, bis alles geladen ist), nach jedem
 Neuladen, bei Änderungen im Entitäten-Register und sonst alle 30 Minuten; die Plausibilitätshinweise
-zusätzlich, wenn der Testbetrieb umgeschaltet oder ein Hinweis aus- bzw. eingeblendet wird.
+zusätzlich, wenn der Probebetrieb umgeschaltet oder ein Hinweis aus- bzw. eingeblendet wird.
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def hinweise_fuer(hass: HomeAssistant, entry: ConfigEntry, sid: str, daten: dict
     if daten is None:
         sub = entry.subentries.get(sid)
         daten = dict(sub.data) if sub is not None else {}
-    # wie im Betrieb: samt den Modi aus Gruppen (Zeit, Schlummer, Begrenzer)
+    # wie im Betrieb: samt den Modi aus Gruppen (Zeit, Schlummer, Grenze/Sperre)
     daten = mit_gruppenregeln(daten, lies_gruppen((entry.options or {}).get("gruppen")), sid)
     k = (getattr(entry, "runtime_data", None) or {}).get(sid)
     return pruefe_plausibel(
@@ -147,7 +147,7 @@ def pruefe_plausibilitaet(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 @callback
 def plausibel_geaendert(hass: HomeAssistant) -> None:
-    """Testbetrieb umgeschaltet, Hinweis aus- oder eingeblendet: die Reparaturhinweise gleich nachziehen."""
+    """Probebetrieb umgeschaltet, Hinweis aus- oder eingeblendet: die Reparaturhinweise gleich nachziehen."""
     async_dispatcher_send(hass, SIGNAL_PLAUSIBEL)
 
 

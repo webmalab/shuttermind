@@ -1,5 +1,5 @@
 # ruff: noqa: F811
-"""Begrenzer: Mindest-, Höchst- und feste Position (inkl. Schlafmodus-Fall), Bedingung."""
+"""Grenze/Sperre: Mindest-, Höchst- und feste Position (inkl. Schlafmodus-Fall), Bedingung."""
 from datetime import datetime
 
 import pytest
@@ -68,9 +68,9 @@ def test_pruefung_auf_deutsch():
     assert BegrenzerEinstellungen(min_position=30, max_position=30).pruefe() == []  # gleich ist erlaubt
     rollladen = Rollladen.aus_dict({
         "name": "X", "cover": {"entity_id": "cover.x"},
-        "modi": [{"id": "b", "typ": "begrenzer", "name": "Begrenzer", "einstellungen": {"min_position": 70, "max_position": 40}}],
+        "modi": [{"id": "b", "typ": "begrenzer", "name": "Grenze/Sperre", "einstellungen": {"min_position": 70, "max_position": 40}}],
     })
-    assert any("Begrenzer" in f and "Höchstposition" in f for f in rollladen.pruefe())
+    assert any("Grenze/Sperre" in f and "Höchstposition" in f for f in rollladen.pruefe())
 
 
 # --- Ende-zu-Ende ---------------------------------------------------------------------------------------
@@ -94,7 +94,7 @@ def _daten(begrenzer: dict, oberhalb_von_zeit=False):
         },
     }
     begr = {
-        "id": "begr", "typ": "begrenzer", "name": "Begrenzer",
+        "id": "begr", "typ": "begrenzer", "name": "Grenze/Sperre",
         "fenster_verhalten": {"standard": {"aktion": "ignorieren"}, "pro_zustand": {}},
         "einstellungen": begrenzer,
     }
@@ -129,7 +129,7 @@ async def test_feste_position_unterhalb_von_zeit_gewinnt_nur_wenn_zeit_nichts_wi
     setze = beobachte(hass, "set_cover_position")
     schliessen = beobachte(hass, "close_cover")
     await start(_daten({"fest_position": 20}))
-    assert [a.data["position"] for a in setze] == [20]  # tagsüber hat Zeit keine Meinung: Begrenzer gewinnt
+    assert [a.data["position"] for a in setze] == [20]  # tagsüber hat Zeit keine Meinung: Grenze/Sperre gewinnt
     hass.states.async_set(COVER, "open", {"current_position": 20, "supported_features": 15})
     await _weiter(hass, freezer, _t(27, 20, 1))
     assert len(schliessen) == 1  # Zeit (höher) gewinnt, die feste Position hält nicht dagegen
@@ -137,7 +137,7 @@ async def test_feste_position_unterhalb_von_zeit_gewinnt_nur_wenn_zeit_nichts_wi
 
 
 async def test_mindestposition_begrenzt_jeden_modus(hass, freezer, start):
-    """Katzenschutz: Zeit will zu (0 %), der Begrenzer lässt nur bis 30 % zufahren – egal wo er steht."""
+    """Katzenschutz: Zeit will zu (0 %), die Grenze/Sperre lässt nur bis 30 % zufahren – egal wo er steht."""
     setze = beobachte(hass, "set_cover_position")
     schliessen = beobachte(hass, "close_cover")
     await start(_daten({"min_position": 30}))
@@ -238,7 +238,7 @@ async def test_sperre_haelt_fahrt_zurueck_und_holt_sie_nach_dem_ende_nach(hass, 
     await _weiter(hass, freezer, _t(27, 20, 1))
     status = hass.states.get(_id(hass, "sensor", "status"))
     assert schliessen == []
-    assert attribute_intern(status.attributes)["sperre_blockiert"] == "Gesperrt durch Begrenzer (keine Fahrt)"
+    assert attribute_intern(status.attributes)["sperre_blockiert"] == "Gesperrt durch Grenze/Sperre (keine Fahrt)"
     assert attribute_intern(status.attributes)["fahrplan"] == attribute_intern(status.attributes)["sperre_blockiert"]
     assert attribute_intern(status.attributes)["gewinner"] == "zeit"
     assert [z["status"] for z in attribute_intern(status.attributes)["diagnose"] if z["id"] == "begr"] == ["sperre"]
@@ -288,7 +288,7 @@ async def test_ausgefallener_sensor_wird_als_warnung_gemeldet(hass, freezer, sta
     assert _warnungen(hass) == []  # nicht erfüllt ist kein Ausfall
     hass.states.async_set(KATZE, "unavailable", {"friendly_name": "Balkon Bewegung"})
     await _weiter(hass, freezer, _t(27, 15, 5))
-    assert _warnungen(hass) == ["Begrenzer wirkt nicht: „Balkon Bewegung“ ist nicht verfügbar"]
+    assert _warnungen(hass) == ["Grenze/Sperre wirkt nicht: „Balkon Bewegung“ ist nicht verfügbar"]
     hass.states.async_set(KATZE, "off")
     await _weiter(hass, freezer, _t(27, 15, 10))
     assert _warnungen(hass) == []

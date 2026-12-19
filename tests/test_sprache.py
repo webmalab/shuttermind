@@ -251,4 +251,4 @@ async def test_entitaetsnamen_auf_englisch(hass, echte_systemsprache, start):
     await start(daten)
     namen = {attribute_intern(hass.states.get(_id(hass, art, rolle)).attributes)["friendly_name"] for art, rolle in (
         ("sensor", "naechste_aenderung"), ("switch", "testbetrieb"), ("button", "reset"), ("select", "test_modus"))}
-    assert namen == {"Office Next change", "Office Test mode", "Office Reset", "Office Test: hold mode"}
+    assert namen == {"Office Next change", "Office Trial mode", "Office Reset", "Office Test: hold mode"}

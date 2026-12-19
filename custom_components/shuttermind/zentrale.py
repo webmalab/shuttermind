@@ -43,6 +43,7 @@ STANDARD_FROST_GRENZE = 3.0
 STANDARD_FROST_PAUSE_MIN = 30.0
 STANDARD_FROST_VERSUCHE = 4
 STANDARD_FROST_SCHNELL = 0  # bei Frost nicht gleich nachfahren
+STANDARD_STOPP_PROBE = 5  # Prozent: Probe-Fahrt nach einem Stopp vor dem Ziel (0 = aus)
 STANDARD_NACHLAUF_MELDUNG_S = 10.0  # so lange nach Fahrtende gehoeren weitere Meldungen zur eigenen Fahrt
 STANDARD_SPAETE_MELDUNG_MIN = 30.0  # so lange zaehlt eine Korrektur der laufenden Fahrt als eigene
 STANDARD_ANTRIEBSTEST_BEOBACHTEN_S = 120.0
@@ -141,6 +142,11 @@ class Zentrale:
     def frost_schnell(self) -> int:
         """Schnelle Wiederholungen bei Frost, bevor die verzögerten Versuche beginnen (Standard 0)."""
         return int(self._zahl("frost_schnell", STANDARD_FROST_SCHNELL))
+
+    @property
+    def stopp_probe_prozent(self) -> float:
+        """So weit (in %) fährt Shuttermind nach einem Stopp vor dem Ziel probeweise weiter, um Hand und Hindernis zu unterscheiden."""
+        return max(0.0, self._zahl("stopp_probe_prozent", STANDARD_STOPP_PROBE))
 
     @property
     def nachlauf_meldung_s(self) -> float:

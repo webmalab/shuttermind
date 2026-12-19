@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
@@ -34,7 +35,7 @@ def _daten(**extra) -> dict:
         "fensterzustaende": [
             {"id": "offen", "name": "Offen", "bedingungen": [{"kontakt_id": "fenster", "ist": "offen"}]}
         ],
-        # Bei offenem Fenster soll der Rollladen auf 100 % (ein Begrenzer, der nur dann fest fährt)
+        # Bei offenem Fenster soll der Rollladen auf 100 % (eine Grenze/Sperre, die nur dann fest fährt)
         "modi": [{
             "id": "offen100", "typ": "begrenzer", "name": "Offen 100",
             "fenster_verhalten": {"standard": {"aktion": "ignorieren"}, "pro_zustand": {}},
@@ -165,7 +166,7 @@ async def test_cover_moved_ereignis(hass, freezer):
 
 
 async def test_verifikation_wiederholt_und_meldet_fehlschlag(hass, freezer):
-    await _einrichten(hass, freezer, options={"verifikation_s": 10, "verifikation_versuche": 1,
+    await _einrichten(hass, freezer, options={"verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 1,
                                               "mindestabstand_global_s": 0})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = async_capture_events(hass, f"{DOMAIN}_cover_failed")
@@ -185,7 +186,7 @@ async def test_verifikation_wiederholt_und_meldet_fehlschlag(hass, freezer):
 
 async def test_verifikation_gibt_auf_auch_wenn_rollladen_sich_bewegt(hass, freezer):
     """Frueher: nach dem Fehlschlag neuer Durchgang mit Zaehler 0 -> endlos, solange er ein Stueck weiterfaehrt."""
-    await _einrichten(hass, freezer, options={"verifikation_s": 10, "verifikation_versuche": 2,
+    await _einrichten(hass, freezer, options={"verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2,
                                               "mindestabstand_global_s": 0})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = async_capture_events(hass, f"{DOMAIN}_cover_failed")
@@ -205,7 +206,7 @@ async def test_verifikation_gibt_auf_auch_wenn_rollladen_sich_bewegt(hass, freez
 async def test_verifikation_frost_staffel_verdoppelt_die_pause(hass, freezer):
     hass.states.async_set("sensor.aussen", "-1.5")
     await _einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen", "frost_pause_min": 30, "frost_versuche": 2, "frost_schnell": 1})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = async_capture_events(hass, f"{DOMAIN}_cover_failed")
@@ -237,7 +238,7 @@ async def test_frost_blockade_ohne_schnellen_nachversuch_mit_hinweis(hass, freez
     """Bei Frost nicht gleich nachfahren."""
     hass.states.async_set("sensor.aussen", "-0.1")
     eintrag = await _einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen", "frost_pause_min": 30, "frost_versuche": 1})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     k = eintrag.runtime_data["buero"]
@@ -249,8 +250,8 @@ async def test_frost_blockade_ohne_schnellen_nachversuch_mit_hinweis(hass, freez
     assert len(oeffnen) == 1
     await _weiter(hass, freezer, 11)  # nicht erreicht: kein schneller Nachversuch, Hinweis
     assert len(oeffnen) == 1
-    assert gemeldet == [("fahrt", "vermutlich festgefroren: sollte auf 100 %, steht auf 60 % bei -0,1 °C")]
-    assert any("Blockade bei -0,1 °C" in e["text"] and "festgefroren" in e["text"] for e in k.protokoll)
+    assert gemeldet == [("fahrt", "gestoppt (Frost, Hindernis oder von Hand angehalten): sollte auf 100 %, steht auf 60 % bei -0,1 °C")]
+    assert any("Blockade bei -0,1 °C" in e["text"] and "Frost" in e["text"] for e in k.protokoll)
     (b,) = k.antriebstest_anzeige()["blockaden"]
     assert b["ziel"] == 100 and b["position"] == 60 and b["temp"] == -0.1 and b["frost"] is True
     await _weiter(hass, freezer, 31 * 60)  # nach der Pause der verzögerte Versuch zum Antauen
@@ -260,7 +261,7 @@ async def test_frost_blockade_ohne_schnellen_nachversuch_mit_hinweis(hass, freez
 async def test_blockade_ohne_frost_wird_mit_temperatur_gemerkt(hass, freezer):
     hass.states.async_set("sensor.aussen", "12")
     eintrag = await _einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 1, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 1, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen"})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     await _testbetrieb_aus(hass)
@@ -277,7 +278,7 @@ async def test_frost_ohne_verzoegerte_versuche_meldet_nur_einmal(hass, freezer):
     """Bei frost_versuche=0 gibt es keinen zweiten Hinweis „fehlgeschlagen“ zum „festgefroren“."""
     hass.states.async_set("sensor.aussen", "-1")
     eintrag = await _einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen", "frost_versuche": 0})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = async_capture_events(hass, f"{DOMAIN}_cover_failed")
@@ -290,14 +291,14 @@ async def test_frost_ohne_verzoegerte_versuche_meldet_nur_einmal(hass, freezer):
     await _weiter(hass, freezer, 11)
     await _weiter(hass, freezer, 3600)
     assert len(oeffnen) == 1 and len(fehler) == 1
-    assert len(gemeldet) == 1 and "festgefroren" in gemeldet[0][1]
+    assert len(gemeldet) == 1 and "Frost" in gemeldet[0][1]
 
 
 @pytest.mark.parametrize("wert", ["nan", "unavailable", "inf"])
 async def test_ungueltige_aussentemperatur_zaehlt_nicht_als_frost(hass, freezer, wert):
     hass.states.async_set("sensor.aussen", wert)
     eintrag = await _einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 1, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 1, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen"})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     k = eintrag.runtime_data["buero"]
@@ -327,7 +328,7 @@ async def test_blockaden_bei_invertiertem_antrieb_in_anzeigesicht_und_nach_neula
 async def test_verifikation_erfolgreich_keine_wiederholung(hass, freezer):
     from homeassistant.util import dt as dt_util
 
-    await _einrichten(hass, freezer, options={"verifikation_s": 10, "mindestabstand_global_s": 0})
+    await _einrichten(hass, freezer, options={"verifikation_s": 10, "stopp_probe_prozent": 0, "mindestabstand_global_s": 0})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = async_capture_events(hass, f"{DOMAIN}_cover_failed")
     await _testbetrieb_aus(hass)
@@ -430,3 +431,202 @@ async def test_hauptschalter_nennt_den_karten_die_zuklappzeit(hass, optionen, er
     await hass.async_block_till_done()
     zustand = hass.states.get(_zentrale_id(hass, "hauptschalter", eintrag))
     assert attribute_intern(zustand.attributes)["shuttermind_zuklappen_s"] == erwartet
+
+
+# --- Stopp vor dem Ziel: Hand oder Hindernis? (Probe-Fahrt) -------------------------------------------
+
+_PROBE_OPTIONEN = {"verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0}
+
+
+async def test_stopp_probe_von_hand_angehalten_faehrt_zurueck_ohne_nachfahren(hass, freezer):
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    assert len(oeffnen) == 1  # Fahrt auf 100 %, der Rollladen bleibt bei 60 % stehen
+    await _weiter(hass, freezer, 11)
+    assert [a.data["position"] for a in positionen] == [65]  # Probe-Fahrt
+    hass.states.async_set(COVER, "open", {"current_position": 65, "supported_features": 15})  # er folgt: nur angehalten
+    await _weiter(hass, freezer, 70)
+    assert [a.data["position"] for a in positionen] == [65, 60]  # zurück an die Stopp-Position
+    assert len(oeffnen) == 1  # und kein Nachfahren gegen die Hand
+    assert any("Von Hand angehalten bei 60 %" in e["text"] for e in k.protokoll)
+
+
+async def test_stopp_probe_rueckfahrt_entfaellt_bei_gesperrtem_hauptschalter(hass, freezer):
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    assert len(oeffnen) == 1
+    await _weiter(hass, freezer, 11)
+    assert [a.data["position"] for a in positionen] == [65]  # Probe-Fahrt
+    k._sperrgrund = lambda: "Hauptschalter aus"  # geht während der Probe aus
+    hass.states.async_set(COVER, "open", {"current_position": 65, "supported_features": 15})
+    await _weiter(hass, freezer, 70)
+    assert [a.data["position"] for a in positionen] == [65]  # keine Rückfahrt
+    assert any("Rückfahrt an die Stopp-Position entfällt" in e["text"] for e in k.protokoll)
+
+
+async def test_stopp_probe_startet_nicht_bei_nur_befehle_alarm_wetterschutz_oder_wiederholung(hass, freezer):
+    from custom_components.shuttermind.logic.ausgabe import Fahrbefehl
+
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    befehl = Fahrbefehl("close", None, 0)
+    k._markiere_eigene_fahrt = lambda *a, **kw: None
+    assert await k._starte_probe(befehl, 60) is True  # Ausgangslage: die Probe startet
+    k._stopp_probe = None
+    k._probe_fuer = None
+    k.rollladen.cover.handbedienung = "befehle"  # Handbedienung am Antrieb gar nicht erwartet
+    assert await k._starte_probe(befehl, 60) is False
+    k.rollladen.cover.handbedienung = None  # leerer Wert verhält sich wie „Auch am Antrieb selbst“
+    assert await k._starte_probe(befehl, 60) is True
+    k._stopp_probe = None
+    k._probe_fuer = None
+    alt = k.entscheidung
+    k.entscheidung = SimpleNamespace(gesperrt=True)  # Alarm
+    assert await k._starte_probe(befehl, 60) is False
+    k.entscheidung = alt
+    k._wetter_zwingend = lambda: True  # Wetterschutz
+    assert await k._starte_probe(befehl, 60) is False
+
+
+async def test_stopp_probe_kennzeichen_ueberlebt_das_neuladen(hass, freezer):
+    from custom_components.shuttermind.logic.ausgabe import Fahrbefehl
+
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    k = eintrag.runtime_data["buero"]
+    befehl = Fahrbefehl("close", None, 0)
+    k._letzter_befehl_obj = befehl
+    k._pruefung_um = dt_util.utcnow() + timedelta(seconds=30)
+    k._probe_fuer = befehl  # die Probe lief schon
+    daten = k._kontrolle_zu_dict()
+    assert daten["probe"] is True
+    k._probe_fuer = None
+    k._lade_kontrolle(daten)
+    assert k._probe_fuer is k._letzter_befehl_obj  # nach dem Neuladen keine zweite Probe
+
+
+async def test_stopp_probe_rueckfahrt_entfaellt_im_motorschutz(hass, freezer):
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    assert len(oeffnen) == 1
+    await _weiter(hass, freezer, 11)
+    assert [a.data["position"] for a in positionen] == [65]
+    k._motorschutz_bis = lambda befehl, jetzt: dt_util.utcnow() + timedelta(minutes=5)
+    hass.states.async_set(COVER, "open", {"current_position": 65, "supported_features": 15})
+    await _weiter(hass, freezer, 70)
+    assert [a.data["position"] for a in positionen] == [65]
+    assert any("Rückfahrt an die Stopp-Position entfällt" in e["text"] for e in k.protokoll)
+
+
+async def test_stopp_probe_hindernis_laeuft_den_normalen_ablauf(hass, freezer):
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    await _weiter(hass, freezer, 11)
+    assert [a.data["position"] for a in positionen] == [65]
+    await _weiter(hass, freezer, 70)  # Position bleibt bei 60 %: es hält etwas fest
+    assert any("Hindernis bei 60 %" in e["text"] for e in k.protokoll)
+    assert len(oeffnen) >= 2  # der Befehl wird wie bisher wiederholt
+    assert [a.data["position"] for a in positionen] == [65]  # keine zweite Probe
+
+
+async def test_stopp_probe_aus_ohne_probe(hass, freezer):
+    eintrag = await _einrichten(hass, freezer, options={**_PROBE_OPTIONEN, "stopp_probe_prozent": 0})
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    await _weiter(hass, freezer, 11)
+    assert positionen == [] and len(oeffnen) == 2  # wie bisher: Befehl wiederholen
+    assert eintrag.runtime_data["buero"].zentrale.stopp_probe_prozent == 0
+
+
+async def test_stopp_probe_faehrt_auch_bei_frost_erst_dann_gilt_der_frostfall(hass, freezer):
+    hass.states.async_set("sensor.aussen", "-1")
+    eintrag = await _einrichten(hass, freezer, options={
+        **_PROBE_OPTIONEN, "aussentemperatur_entity": "sensor.aussen", "frost_pause_min": 30, "frost_versuche": 1})
+    oeffnen = async_mock_service(hass, "cover", "open_cover")
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    k = eintrag.runtime_data["buero"]
+    gemeldet = []
+    k.zentrale.benachrichtiger.melde = lambda anlass, name, text: gemeldet.append((anlass, text))
+    await _testbetrieb_aus(hass)
+    hass.states.async_set(KONTAKT, "on")
+    await _weiter(hass, freezer)
+    await _weiter(hass, freezer, 11)
+    assert [a.data["position"] for a in positionen] == [65]  # die Probe fährt auch bei Frost
+    await _weiter(hass, freezer, 70)  # sie kommt nicht weiter: jetzt der Frostfall, ohne „von Hand“ als Möglichkeit
+    assert any("Frost oder Hindernis" in e["text"] for e in k.protokoll)
+    assert gemeldet and "festgefroren oder blockiert" in gemeldet[0][1]
+    assert len(oeffnen) == 1  # bei Frost nicht gleich nachfahren (Standard)
+
+
+async def test_stopp_probe_alarm_oder_neuer_befehl_verwirft_sie(hass, freezer):
+    from custom_components.shuttermind.logic.ausgabe import Fahrbefehl
+
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    k = eintrag.runtime_data["buero"]
+    probe = Fahrbefehl("set_position", 55, 55)
+    k._stopp_probe = {"befehl": Fahrbefehl("close", None, 0), "probe_befehl": probe, "stopp": 60, "probe": 55, "bis": None}
+    async_mock_service(hass, "cover", "close_cover")
+    await k._sende(Fahrbefehl("close", None, 30))  # die Automatik will inzwischen etwas anderes
+    assert k._stopp_probe is None
+
+
+async def test_stopp_probe_urteil_anders_bei_bedienung_waehrend_der_probe(hass, freezer):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.shuttermind.logic.ausgabe import Fahrbefehl
+
+    eintrag = await _einrichten(hass, freezer, options=dict(_PROBE_OPTIONEN))
+    k = eintrag.runtime_data["buero"]
+    positionen = async_mock_service(hass, "cover", "set_cover_position")
+    aufrufe = []
+    k._handbedienung = lambda quelle, zusatz=None, oeffnet=True, vorgabe=None: aufrufe.append(oeffnet)
+    original = Fahrbefehl("close", None, 0)
+    k._stopp_probe = {"befehl": original, "probe_befehl": Fahrbefehl("set_position", 55, 55), "stopp": 60, "probe": 55,
+                      "bis": dt_util.utcnow() - timedelta(seconds=1)}
+    await k._werte_probe_aus(10)  # deutlich über die Probe hinaus: jemand anderes hat bedient
+    assert positionen == [] and aufrufe == [False] and k._stopp_probe is None  # keine Rückfahrt, Handbedienung (zu)
+
+
+async def test_stopp_probe_invertierter_antrieb_meldet_die_richtung_im_sinn_des_rollladens(hass, freezer):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.shuttermind.logic.ausgabe import Fahrbefehl
+
+    daten = _daten()
+    daten["cover"] = {**daten["cover"], "invertiert": True}
+    eintrag = await _einrichten(hass, freezer, daten=daten, options=dict(_PROBE_OPTIONEN))
+    k = eintrag.runtime_data["buero"]
+    async_mock_service(hass, "cover", "set_cover_position")
+    aufrufe = []
+    k._handbedienung = lambda quelle, zusatz=None, oeffnet=True, vorgabe=None: aufrufe.append(oeffnet)
+    k._stopp_probe = {"befehl": Fahrbefehl("set_position", 100, 100), "probe_befehl": Fahrbefehl("set_position", 65, 65),
+                      "stopp": 60, "probe": 65, "bis": dt_util.utcnow() - timedelta(seconds=1)}
+    await k._werte_probe_aus(65)  # Antrieb fährt von 60 auf 100 = für den Rollladen zu (invertiert), er wurde angehalten
+    assert aufrufe == [False]

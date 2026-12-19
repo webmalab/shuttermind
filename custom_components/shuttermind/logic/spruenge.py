@@ -1,9 +1,9 @@
 """Positionssprünge ohne Befehl: Das Cover meldet eine andere Position und springt kurz darauf zurück.
 
 Muster der Velux-Antriebe an der KLF200: Ein geschlossenes Cover meldet „offen,
-100 %“ und nach 32–40 Sekunden wieder „zu“, ohne dass jemand gefahren hat. Bei „Handbedienung erkennen an:
-Rückmeldungen des Antriebs“ gilt so ein Sprung als Handbedienung. Gezählt werden die Sprünge, damit ein
-Plausibilitätshinweis die Einstellung „Befehle in Home Assistant“ empfehlen kann.
+100 %“ und nach 32–40 Sekunden wieder „zu“, ohne dass jemand gefahren hat. Bei „Wie wird dieser Rollladen bedient?: Auch am
+Antrieb selbst“ gilt so ein Sprung als Handbedienung. Gezählt werden die Sprünge, damit ein
+Plausibilitätshinweis die Einstellung „Nur über Home Assistant“ empfehlen kann.
 
 Ein Sprung ist: eine Meldung, die um mindestens ``schwelle`` Prozent von der letzten ruhigen Position
 abweicht, ohne Befehl von Shuttermind und ohne „öffnet/schließt“, gefolgt (binnen ``rueckkehr_s``) von

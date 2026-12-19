@@ -24,7 +24,7 @@ from .test_manuell import _daten as _daten_ohne_fahrverhalten
 
 
 def _daten(**kw):
-    """Testdaten mit vollständigem Fahrverhalten (sonst meldet sich zusätzlich der Hinweis dazu)."""
+    """Testdaten mit vollständigen Antriebswerten (sonst meldet sich zusätzlich der Hinweis dazu)."""
     d = _daten_ohne_fahrverhalten(**kw)
     d["cover"] = {**d["cover"], "fahrstatus": "ja", "position": "ja", "stopp": "ja", "handbedienung": "rueckmeldung"}
     return d
@@ -175,11 +175,11 @@ async def test_neuer_plausibilitaetshinweis_wird_gemeldet_bestehende_nicht(hass,
     _optionen(hass, eintrag, benachrichtigung_dienste=["pushover"])
     await hass.async_block_till_done()
     nachrichten = async_mock_service(hass, "notify", "pushover")
-    await _weiter(hass, freezer, 20)  # erste Prüfung nach dem Neuladen: Testbetrieb ist schon bekannt
+    await _weiter(hass, freezer, 20)  # erste Prüfung nach dem Neuladen: Probebetrieb ist schon bekannt
     assert nachrichten == []
     k = next(iter(eintrag.runtime_data.values()))
     b = k.zentrale.benachrichtiger
-    (bekannt,) = b._hinweise_bekannt  # der Testbetrieb
-    b.neue_hinweise({bekannt: ("Büro OG", "Testbetrieb ist an"), "neu": ("Büro OG", "Neu!")})
+    (bekannt,) = b._hinweise_bekannt  # der Probebetrieb
+    b.neue_hinweise({bekannt: ("Büro OG", "Probebetrieb ist an"), "neu": ("Büro OG", "Neu!")})
     await _weiter(hass, freezer, 11)
     assert [n.data["message"] for n in nachrichten] == ["Büro OG: Neu!"]

@@ -2,14 +2,14 @@
 
 Regeln:
 1. Alarm steht ueber allen Modi, dem Fenster-Verhalten und der Handbedienung: feste Position, gesperrt.
-   Die Grenzen eines Begrenzers gelten weiter, ausser der Alarm ist so eingestellt, dass er sie ueberstimmt.
+   Die Grenzen einer Grenze/Sperre gelten weiter, ausser der Alarm ist so eingestellt, dass er sie ueberstimmt.
 2. Jeder Modus meldet, ob er aktiv ist und was er will (Position, "Pause ohne Position",
    Min-/Max-Grenze). Modi, die bei ausgeschaltetem Automatik-Schalter stumm sind, zaehlen nicht.
 3. Das Fenster-Verhalten jedes Modus (pro Fensterzustand) wird VOR der Entscheidung angewandt:
    standard / nichts ändern / pausieren / Mindestposition / feste Position. „Standard“ ist das,
    was im Reiter „Fenster“ für den Zustand eingestellt ist (Feste Position oder Mindestposition).
 4. Gewinner = erster aktiver Modus in der Prioritaetsliste mit eigener Position oder
-   "Pause ohne Position". Reine Begrenzer (nur Min/Max) gewinnen nie.
+   "Pause ohne Position". Reine Grenzen/Sperren (nur Min/Max) gewinnen nie.
 5. Pausieren alle Modi, gilt bei eingeschalteter Automatik die Standardposition. Bei
    ausgeschalteter Automatik wirkt die Einstellung aus dem Reiter „Fenster“ trotzdem (Sicherheit,
    abschaltbar): Feste Position fährt, Mindestposition begrenzt.
@@ -51,7 +51,7 @@ class ModusMeldung:
 
 @dataclass(frozen=True)
 class Sperre:
-    """Eine gerade geltende Sperre (Begrenzer der Art „sperre“)."""
+    """Eine gerade geltende Sperre (Grenze/Sperre der Art „sperre“)."""
 
     modus_id: str
     name: str
@@ -80,8 +80,8 @@ class AlarmWirkung:
 
     name: str = "Alarm"
     position: int = 100
-    ueberstimmt_min: bool = True  # überstimmt „Darf nicht unter X % zufahren“ des Begrenzers
-    ueberstimmt_max: bool = True  # überstimmt „Darf nicht über X % auffahren“ des Begrenzers
+    ueberstimmt_min: bool = True  # überstimmt „Darf nicht unter X % zufahren“ der Grenze/Sperre
+    ueberstimmt_max: bool = True  # überstimmt „Darf nicht über X % auffahren“ der Grenze/Sperre
     ueberstimmt_fenster: bool = True  # überstimmt die Fenster-Einstellung des Rollladens (Reiter „Fenster“)
     zwingend: bool = False  # Markise: einfahren geht allem vor, auch einer Mindestposition mit Vorrang
     weicht_wetter: bool = False  # ein wirkender Wetterschutz geht vor (Markise mit anderer Position, Raffstore außen)
@@ -335,7 +335,7 @@ def _alarm_entscheidung(
     spur: list[SpurEintrag], minimum: int | None, maximum: int | None, fenster: FensterAktion | None = None,
     vorrang: int | None = None,
 ) -> Entscheidung:
-    """Der Alarm überstimmt alle Modi; Grenzen eines Begrenzers und die Fenster-Einstellung des Rollladens gelten
+    """Der Alarm überstimmt alle Modi; Grenzen einer Grenze/Sperre und die Fenster-Einstellung des Rollladens gelten
     weiter, außer der Alarm ist so eingestellt, dass er sie überstimmt (``fenster`` ist dann ``None``)."""
     wirkt_min = None if alarm.ueberstimmt_min else minimum
     wirkt_max = None if alarm.ueberstimmt_max else maximum

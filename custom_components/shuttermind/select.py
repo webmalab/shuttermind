@@ -105,6 +105,6 @@ class TestModusAuswahl(RollladenEntitaet, SelectEntity):
             "test_bis": k.test_bis.isoformat() if aktiv else None,
             "hinweis": k.anzeige(
                 tr("Testfunktion: Der gewählte Modus gilt unabhängig von Zeiten und Bedingungen und endet automatisch "
-                   "nach {minuten} Minuten. Der Rollladen fährt dabei wirklich (außer im Testbetrieb).", minuten=TEST_DAUER_MIN)
+                   "nach {minuten} Minuten. Der Rollladen fährt dabei wirklich (außer im Probebetrieb).", minuten=TEST_DAUER_MIN)
             ),
         }

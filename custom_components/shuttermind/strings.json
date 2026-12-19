@@ -117,7 +117,7 @@
         }
       },
       "antriebstest": {
-        "name": "Antriebstest",
+        "name": "Messfahrt",
         "state": {
           "ready": "Ready",
           "running": "Running",
@@ -155,7 +155,7 @@
         "name": "Automatik"
       },
       "testbetrieb": {
-        "name": "Testbetrieb"
+        "name": "Probebetrieb"
       },
       "hitze_aussetzen": {
         "name": "Hitzeschutz heute aussetzen"
@@ -277,7 +277,7 @@
   "services": {
     "test_mode": {
       "name": "Test – Modus festhalten",
-      "description": "Hält einen Modus des Rollladens 30 Minuten lang als aktiv fest, unabhängig von Zeiten und Bedingungen. Der Rollladen fährt wirklich (außer im Testbetrieb). Ohne Modus wird der Test beendet.",
+      "description": "Hält einen Modus des Rollladens 30 Minuten lang als aktiv fest, unabhängig von Zeiten und Bedingungen. Der Rollladen fährt wirklich (außer im Probebetrieb). Ohne Modus wird der Test beendet.",
       "fields": {
         "mode": {
           "name": "Modus",

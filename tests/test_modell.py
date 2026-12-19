@@ -192,7 +192,7 @@ def test_verzoegerung_der_rueckmeldung():
         assert any("Verzögerung der Rückmeldung" in t for t in r.pruefe()), falsch
 
 
-# --- Fahrverhalten leer, bis der Antriebstest es füllt ---------------------------------------
+# --- Antriebswerte leer, bis die Messfahrt es füllt ---------------------------------------
 
 def _mit_cover(**cover) -> Rollladen:
     d = _buero()
@@ -202,7 +202,7 @@ def _mit_cover(**cover) -> Rollladen:
 
 def test_fahrverhalten_startet_leer_und_auto_gilt_als_offen():
     assert _mit_cover().fahrverhalten_offen() == [
-        "Meldet „öffnet/schließt“", "Position anfahrbar", "Stopp möglich", "Handbedienung erkennen an",
+        "Meldet „öffnet/schließt“", "Position anfahrbar", "Stopp möglich", "Art der Bedienung",
     ]
     alt = _mit_cover(fahrstatus="auto", position="auto", stopp="ja", handbedienung="rueckmeldung")
     assert alt.cover.fahrstatus is None and alt.cover.position is None
@@ -237,3 +237,18 @@ def test_lockern_setzt_position_nein_mit_zwischenwerten_auf_offen():
     ok = Rollladen.aus_dict({"name": "X", "cover": {"entity_id": "cover.x", "position": "nein", "fahrstatus": "ja"},
                              "standardposition": 100})
     assert ok.lockere_fahrverhalten() == [] and ok.cover.position == "nein"
+
+
+def test_gespeicherte_bedienung_bleibt_nach_der_umbenennung_erhalten():
+    """2026-12-18: Nur die Beschriftung der Handbedienung ist neu; die gespeicherten Werte gelten unverändert."""
+    assert _mit_cover(handbedienung="befehle").cover.handbedienung == "befehle"
+    assert _mit_cover(handbedienung="rueckmeldung").cover.handbedienung == "rueckmeldung"
+    assert _mit_cover(handbedienung="").cover.handbedienung is None
+    assert _mit_cover(handbedienung="befehle").pruefe() == []
+    assert _mit_cover(handbedienung="irgendwas").pruefe(), "ein unbekannter Wert wird weiter beanstandet"
+
+
+def test_diagnose_zeigt_die_neue_beschriftung():
+    from custom_components.shuttermind.diagnosebericht import _FAEHIGKEIT
+
+    assert (_FAEHIGKEIT["befehle"], _FAEHIGKEIT["rueckmeldung"]) == ("Nur über Home Assistant", "Auch am Antrieb selbst")

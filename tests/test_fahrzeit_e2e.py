@@ -1,4 +1,4 @@
-"""Antriebstest „Nur Fahrzeiten“ (früher eigene Fahrzeit-Messung) im simulierten Home Assistant."""
+"""Messfahrt „Nur Fahrzeiten“ (früher eigene Fahrzeit-Messung) im simulierten Home Assistant."""
 # ruff: noqa: F811
 from datetime import datetime, timedelta
 
@@ -82,10 +82,10 @@ async def test_waehrend_des_tests_faehrt_die_automatik_nicht(hass, freezer, star
     koordinator = _koordinator(eintrag)
     await _fahrzeit(koordinator, stoppuhr=True, durchlaeufe=1)
     await koordinator.async_berechne()
-    assert koordinator.fahrplan.befehl is None and koordinator.fahrplan.grund == "Antriebstest läuft"
+    assert koordinator.fahrplan.befehl is None and koordinator.fahrplan.grund == "Messfahrt läuft"
     await koordinator.async_antriebstest("abbrechen")
     await koordinator.async_berechne()
-    assert koordinator.fahrplan.grund != "Antriebstest läuft"  # danach arbeitet die Automatik wieder
+    assert koordinator.fahrplan.grund != "Messfahrt läuft"  # danach arbeitet die Automatik wieder
     await hass.config_entries.async_unload(eintrag.entry_id)
 
 
@@ -241,7 +241,7 @@ async def test_wandtaster_bricht_den_test_ab(hass, freezer, start):
 
 
 async def test_alter_sensor_fahrzeit_messung_wird_entfernt(hass, freezer, start):
-    """Die Fahrzeit-Messung ist Teil des Antriebstests; der alte Sensor verschwindet aus der Registry."""
+    """Die Fahrzeit-Messung ist Teil der Messfahrt; der alte Sensor verschwindet aus der Registry."""
     registry = er.async_get(hass)
     registry.async_get_or_create("sensor", DOMAIN, "buero_fahrzeit_messung", suggested_object_id="buro_og_fahrzeit_messung")
     await start(_daten())

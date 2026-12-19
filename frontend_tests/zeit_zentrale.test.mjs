@@ -134,7 +134,7 @@ test("Zeit-Modus per Formular einstellen und speichern", async () => {
   await eingabe(panel, `${g}.konditionen.0.erwartet`, "off");
   await eingabe(panel, `${g}.konditionen.0.mindestdauer_min`, 10);
 
-  // Aktiv auffahren um 07:00 auf 80 %, an freien Tagen später um 09:30
+  // Selbst auffahren (statt Standardposition) um 07:00 auf 80 %, an freien Tagen später um 09:30
   await eingabe(panel, `${z}.auffahren.aktiv`, true);
   await eingabe(panel, `${z}.auffahren.zeitpunkt.art`, "uhrzeit");
   await eingabe(panel, `${z}.auffahren.zeitpunkt.wert`, "07:00");
@@ -397,10 +397,13 @@ test("Jeder Modus hat den Reiter „Allgemein“ mit Name, aktiv, Automatik und 
   await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
   for (const typ of ["zeit", "sonderzeitraum"]) await klick(panel, `[data-aktion="modus-neu"][data-typ="${typ}"]`);
   for (const i of [0, 1]) {
-    const bereich = panel.shadowRoot.querySelector(`[data-modus-panel="${i}"]`);
-    const allgemein = bereich.querySelector('[data-unter-panel="allgemein"]');
+    const bereich = () => panel.shadowRoot.querySelector(`[data-modus-panel="${i}"]`);
+    assert.equal(bereich().querySelector('[data-unter-panel="allgemein"]').hidden, true, "geöffnet wird der erste fachliche Reiter, nicht „Allgemein“");
+    panel._unterTab[panel._entwurf.modi[i].id] = "allgemein";
+    panel._zeichne();
+    const allgemein = bereich().querySelector('[data-unter-panel="allgemein"]');
     assert.ok(allgemein, "Reiter vorhanden");
-    assert.equal(allgemein.hidden, false, "zuerst sichtbar");
+    assert.equal(allgemein.hidden, false, "nach dem Wählen sichtbar");
     for (const f of ["name", "aktiv", "automatik_gesteuert", "fenster_verhalten.standard.aktion"]) {
       assert.ok(allgemein.querySelector(`[data-pfad="modi.${i}.${f}"]`), `${f} im Allgemein-Reiter`);
     }
@@ -509,7 +512,7 @@ test("Spielschutz: einschalten, Werte setzen, Payload", async () => {
   await eingabe(panel, "standardposition", 100);
   await klick(panel, '[data-aktion="modus-neu"][data-typ="manuell"]');
   const b = "modi.0.einstellungen.spielschutz";
-  assert.equal(finde(panel, `[data-pfad="${b}.anzahl"]`), null, "Felder erst nach dem Einschalten");
+  assert.equal(finde(panel, `[data-pfad="${b}.anzahl"]`).closest("fieldset").disabled, true, "Felder sind vor dem Einschalten ausgegraut und gesperrt");
   await eingabe(panel, `${b}.aktiv`, true);
   await eingabe(panel, `${b}.anzahl`, 4);
   await eingabe(panel, `${b}.zeitraum_s`, 20);
@@ -614,7 +617,7 @@ test("Schlummermodus: Zeitpunkt entfernen und Ende entfernen; gespeicherter Modu
   assert.equal(d.modi[0].einstellungen.ende, null);
 });
 
-test("Begrenzer: Mindest-, Höchst- und feste Position, Bedingung, Payload für die Server-Prüfung", async () => {
+test("Grenze/Sperre: Mindest-, Höchst- und feste Position, Bedingung, Payload für die Server-Prüfung", async () => {
   const { panel, aufrufe } = neuesPanel();
   await warte();
   await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
@@ -660,7 +663,7 @@ test("Begrenzer: Mindest-, Höchst- und feste Position, Bedingung, Payload für 
   fs.writeFileSync(path.join(hier, "payload_begrenzer.json"), JSON.stringify(d, null, 2));
 });
 
-test("Begrenzer: leere Felder werden null; alter Schlafmodus wird beim Öffnen zum Begrenzer", async () => {
+test("Grenze/Sperre: leere Felder werden null; alter Schlafmodus wird beim Öffnen zum Grenze/Sperre", async () => {
   const eintrag = {
     id: "alt",
     daten: {
@@ -682,7 +685,7 @@ test("Begrenzer: leere Felder werden null; alter Schlafmodus wird beim Öffnen z
   assert.deepEqual(m.einstellungen, { art: "fest", min_position: null, max_position: null, fest_position: null, bedingung: null, sperr_richtung: "alle", sperr_wetter: false, ignorieren_s: 0, min_vorrang: false });
 });
 
-test("Begrenzer als Sperre: Richtung und Wetterschutz-Haken statt Positionen", async () => {
+test("Grenze/Sperre als Sperre: Richtung und Wetterschutz-Haken statt Positionen", async () => {
   const { panel, aufrufe } = neuesPanel();
   await warte();
   await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
@@ -818,7 +821,7 @@ test("Zentrale: Wetterstation (Lux) wird gespeichert, die Bewölkung gibt es nic
   assert.ok(!("bewoelkung_entity" in call.einstellungen) && !("bewoelkung_max_alter_min" in call.einstellungen));
 });
 
-test("Zentrale: Alarm-Eingänge anlegen, ordnen, Rollläden wählen, Begrenzer-Überstimmung und Speichern", async () => {
+test("Zentrale: Alarm-Eingänge anlegen, ordnen, Rollläden wählen, Grenze/Sperre-Überstimmung und Speichern", async () => {
   const liste = [
     { id: "buero", daten: { ...modul.leererRollladen(), name: "Büro", cover: { entity_id: "cover.buero", position: "auto", invertiert: false } } },
     { id: "kueche", daten: { ...modul.leererRollladen(), name: "Küche", cover: { entity_id: "cover.kueche", position: "auto", invertiert: false } } },
@@ -1374,7 +1377,7 @@ test("Diagnose: Karte im Reiter Testen zeigt Ziel, Randbedingungen und je Modus 
   assert.ok(finde(panel, '[data-test="position"]') === feld, "Eingabefeld wurde nicht neu gezeichnet");
 });
 
-test("Positionskorrektur nach Neustart: Feld unter Fahrverhalten, Standard 8 %, wird gesendet", async () => {
+test("Positionskorrektur nach Neustart: Feld unter Antriebswerte, Standard 8 %, wird gesendet", async () => {
   const { panel, aufrufe } = neuesPanel();
   await warte();
   await klick(panel, '[data-aktion="assistent"]'); await klick(panel, '[data-aktion="neu"]');
@@ -1544,4 +1547,12 @@ test("Zentrale: Benachrichtigungen zeichnen auch ohne Dienst-Liste", async () =>
   const html = panel._htmlBenachrichtigung({ benachrichtigung_anlaesse: ["fahrt"] });
   assert.match(html, /notify\./);
   assert.doesNotMatch(html, /data-liste="benachrichtigung_dienste"[^>]*checked/);
+});
+
+test("Land: Auswahl mit Ländernamen, ein anderer gespeicherter Code bleibt wählbar", () => {
+  const o = modul.landOptionen("DE", "DE");
+  assert.ok(o.some(([c, t]) => c === "AT" && /Österreich|Austria/.test(t)));
+  assert.equal(o.filter(([c]) => c === "DE").length, 1);
+  assert.ok(modul.landOptionen("ee", "DE").some(([c]) => c === "EE"), "anderer Code bleibt auswählbar");
+  assert.equal(o[0][0], "", "erste Option = Standard");
 });

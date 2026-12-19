@@ -144,6 +144,8 @@ class ZeitEinstellungen:
     jahreszeit_entitaet: str | None = None
     sommer: Plan = field(default_factory=lambda: Plan(aktiv=False))
     winter: Plan = field(default_factory=Plan)
+    # An: Der Sommer-Plan ist eine Kopie des Winter-Plans (wird beim Laden aus den Winter-Daten gebildet).
+    sommer_wie_winter: bool = False
     alternative_bedingung: KonditionsGruppe | None = None  # gilt fuer beide Plaene
     # Wird ein Schlummermodus-Latch von Hand aufgehoben, pausiert dieser Zeit-Modus bis zu seinem
     # naechsten Zeitpunkt (sonst fuehre er gleich wieder zu).
@@ -155,9 +157,13 @@ class ZeitEinstellungen:
         plaene = d.get("plaene", {})
         if not isinstance(plaene, dict):
             raise TypeError(tr("plaene muss ein Objekt sein"))
+        wie_winter = d.get("sommer_wie_winter") is True
+        if wie_winter:
+            plaene = {**plaene, "sommer": plaene.get("winter") or Plan().zu_dict()}
         return cls(
             jahreszeit_modus=d.get("jahreszeit_modus", "automatisch"),
             jahreszeit_entitaet=d.get("jahreszeit_entitaet"),
+            sommer_wie_winter=wie_winter,
             sommer=Plan.aus_dict(plaene["sommer"]) if "sommer" in plaene else Plan(aktiv=False),
             winter=Plan.aus_dict(plaene["winter"]) if "winter" in plaene else Plan(),
             alternative_bedingung=KonditionsGruppe.aus_dict(d.get("alternative_bedingung")),
@@ -169,6 +175,7 @@ class ZeitEinstellungen:
         return {
             "jahreszeit_modus": self.jahreszeit_modus,
             "jahreszeit_entitaet": self.jahreszeit_entitaet,
+            "sommer_wie_winter": self.sommer_wie_winter,
             "plaene": {"sommer": self.sommer.zu_dict(), "winter": self.winter.zu_dict()},
             "alternative_bedingung": (
                 self.alternative_bedingung.zu_dict() if self.alternative_bedingung else None

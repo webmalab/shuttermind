@@ -50,6 +50,7 @@
       "einstellungen": {
         "jahreszeit_modus": "automatisch",
         "jahreszeit_entitaet": null,
+        "sommer_wie_winter": false,
         "plaene": {
           "sommer": {
             "aktiv": true,

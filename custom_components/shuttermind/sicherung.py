@@ -157,7 +157,7 @@ async def _plane(hass, entry, datei, auswahl, zuordnung) -> dict[str, Any]:
         gelockert = modell.lockere_fahrverhalten()
         if gelockert:
             hinweise.append(
-                tr("{name}: „{join}“ passt nicht zu den Pflichten und wird auf offen gesetzt. Danach bitte den Antriebstest durchführen; bis dahin bleibt der Testbetrieb an.", name=name, join='“, „'.join(gelockert))
+                tr("{name}: „{join}“ passt nicht zu den Pflichten und wird auf offen gesetzt. Danach bitte die Messfahrt durchführen; bis dahin bleibt der Probebetrieb an.", name=name, join='“, „'.join(gelockert))
             )
             modell.testbetrieb = True
         fehler += [f"{name} – {t}" for t in modell.pruefe()]
@@ -263,8 +263,8 @@ async def fuehre_aus(hass: HomeAssistant, entry: ConfigEntry, plan: dict[str, An
 
     for p in schreiben:
         if p["ziel"]:
-            # der Schalter „Testbetrieb“ bleibt wie er ist; auf einem anderen System oder mit
-            # gelockertem (offenem) Fahrverhalten geht er an
+            # der Schalter „Probebetrieb“ bleibt wie er ist; auf einem anderen System oder mit
+            # gelockertem (offenem) Antriebswerte geht er an
             bisher = koordinatoren.get(p["ziel"])
             if anderes or p.get("gelockert"):
                 p["daten"]["testbetrieb"] = True
@@ -278,7 +278,7 @@ async def fuehre_aus(hass: HomeAssistant, entry: ConfigEntry, plan: dict[str, An
                 p["daten"]["testbetrieb"] = vorhanden[p["ziel"]].data.get("testbetrieb", True)
         else:
             p["daten"]["testbetrieb"] = True
-            # ein früher gemerkter Zustand (Testbetrieb aus, Latch) dürfte das nicht aushebeln
+            # ein früher gemerkter Zustand (Probebetrieb aus, Latch) dürfte das nicht aushebeln
             await Store(hass, 1, f"{DOMAIN}_{p['id']}").async_remove()
 
     def aenderung() -> None:
@@ -313,7 +313,7 @@ async def rueckgaengig(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_update_entry(entry, options=stand["zentral"])
 
     await _schreibe(hass, entry, aenderung)
-    # erst jetzt: die Sperre prüft das wiederhergestellte Fahrverhalten (nach dem Neuladen neue Koordinatoren)
+    # erst jetzt: die Sperre prüft das wiederhergestellte Antriebswerte (nach dem Neuladen neue Koordinatoren)
     koordinatoren = getattr(entry, "runtime_data", None) or {}
     for r in liste:
         if r["testbetrieb"] is not None and r["id"] in koordinatoren:
@@ -321,7 +321,7 @@ async def rueckgaengig(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 await k.async_setze_testbetrieb(r["testbetrieb"])
             except ServiceValidationError as err:
-                k._protokoll(tr("Rückgängig: Der Testbetrieb bleibt an - %s"), str(err))
+                k._protokoll(tr("Rückgängig: Der Probebetrieb bleibt an - %s"), str(err))
     await _rueckweg(hass).async_remove()
     return True
 

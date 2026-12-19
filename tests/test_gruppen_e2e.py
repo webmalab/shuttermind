@@ -1,4 +1,4 @@
-"""Gruppen in Home Assistant: Entitäten, Sammelbedienung, Regeln, Staffelung, Befehle des Panels."""
+"""Gruppen in Home Assistant: Entitäten, Sammelbedienung, Regeln, versetztes Fahren, Befehle des Panels."""
 import asyncio
 from unittest.mock import patch
 
@@ -91,7 +91,7 @@ async def test_staffelung_der_automatik(hass, freezer):
     fahrten = async_mock_service(hass, "cover", "set_cover_position")
     await _start(hass, freezer, {"staffelung_s": 20}, position=10)
     await test_betrieb._weiter(hass, freezer)
-    assert len(fahrten) == 0  # die Staffelung sammelt erst, wer fahren will
+    assert len(fahrten) == 0  # das versetzte Fahren sammelt erst, wer fahren will
     await test_betrieb._weiter(hass, freezer, 1)
     assert [c.data["entity_id"] for c in fahrten] == ["cover.a"]  # Reihenfolge der Gruppe
     await test_betrieb._weiter(hass, freezer, 25)
@@ -343,7 +343,7 @@ async def test_verwaiste_gruppenschalter_werden_entfernt(hass, freezer):
 
 
 async def _start_staffel_mit_manuell(hass, freezer):
-    """Zwei Rollläden mit Modus „Manuell“, Staffelung 20 s: a fährt sofort, b wartet auf seinen Platz."""
+    """Zwei Rollläden mit Modus „Manuell“, versetztes Fahren 20 s: a fährt sofort, b wartet auf seinen Platz."""
     freezer.move_to("2026-11-27 13:00:00+00:00")
     manuell = {"id": "manuell", "typ": "manuell", "name": "Manuell", "einstellungen": {}}
     unter = []
@@ -359,7 +359,7 @@ async def _start_staffel_mit_manuell(hass, freezer):
     assert await hass.config_entries.async_setup(eintrag.entry_id)
     await hass.async_block_till_done()
     await test_betrieb._weiter(hass, freezer)
-    await test_betrieb._weiter(hass, freezer, 1)  # Ende der Sammelrunde der Staffelung
+    await test_betrieb._weiter(hass, freezer, 1)  # Ende der Sammelrunde des versetzten Fahrens
     wartend = next(k for k in eintrag.runtime_data.values() if k.letztes_ziel is None)
     return wartend, wartend.rollladen.cover.entity_id
 
@@ -390,7 +390,7 @@ async def test_meldung_des_anstehenden_ziels_ist_keine_handbedienung(hass, freez
     fahrten = _beobachte(hass)
     k, cover = await _start_staffel_mit_manuell(hass, freezer)
     assert len(fahrten) == 1 and cover not in fahrten
-    assert any("wartet auf die Staffelung" in t for t in _texte(k))
+    assert any("wartet auf das versetzte Fahren" in t for t in _texte(k))
 
     await _melde(hass, cover, 60)  # die Anlage meldet das Ziel, bevor Shuttermind gefahren ist
     await test_betrieb._weiter(hass, freezer, 25)
@@ -489,3 +489,12 @@ async def test_panel_speichert_gruppe_mit_zeit_und_schlummermodus(hass, hass_ws_
     await hass.async_block_till_done()
     assert [r["typ"] for r in eintrag.options["gruppen"][0]["regeln"]] == ["zeit", "schlummer"]
     assert "g_dach_nacht" in eintrag.runtime_data["a"].schlummer
+
+
+async def test_staffel_meldung_nennt_den_eigenen_zeitpunkt(hass, freezer):
+    """Fehler 2026-12-18: Alle Wartenden meldeten das Ende der Sammelrunde statt ihres eigenen Platzes."""
+    k, _ = await _start_staffel_mit_manuell(hass, freezer)
+    eigener = k.zentrale.staffel._platz[k.subentry.subentry_id]
+    meldungen = [t for t in _texte(k) if "wartet auf das versetzte Fahren" in t]
+    assert len(meldungen) == 1
+    assert meldungen[0].endswith(k._uhrzeit(eigener))

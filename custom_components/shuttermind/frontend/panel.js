@@ -38,7 +38,81 @@ export function tr(text, werte) {
 }
 
 /** Reiterleisten, die sich auf schmalen Bildschirmen waagerecht schieben lassen. */
-const LEISTEN = "nav.tabs, nav.unter-tabs";
+const LEISTEN = "nav.tabs, nav.modus-tabs, nav.unter-tabs";
+/** Trennt das Symbol vom Namen eines Reiters („🔧 Testen“): auf schmalen Bildschirmen zeigt nur der gewählte Reiter den Namen. */
+export function reiterTeile(text) {
+  const t = String(text ?? "");
+  const m = t.match(/^(\S+)\s+(.+)$/s);
+  return m && !/[\p{L}\p{N}]/u.test(m[1]) ? { symbol: m[1], name: m[2] } : { symbol: "", name: t };
+}
+
+/** Innenleben eines Reiter-Knopfs: Symbol und Name getrennt, damit sich der Name schmal ausblenden lässt. */
+export function reiterInhalt(text) {
+  const { symbol, name } = reiterTeile(text);
+  const roh = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return symbol ? `<span class="r-symbol">${roh(symbol)}</span><span class="r-name"> ${roh(name)}</span>` : roh(name);
+}
+
+/**
+ * Wohin beim Neuzeichnen gescrollt wird: gleiche Seite = wie bisher; neue Seite = nach oben,
+ * nur die Liste springt zurück an die Stelle, an der man sie verlassen hat.
+ */
+export function scrollZiel(alt, neu, jetzt, merker) {
+  if (alt === undefined || alt === neu) return jetzt;
+  if (alt === "liste") merker._listeOben = jetzt;
+  return neu === "liste" ? merker._listeOben || 0 : 0;
+}
+
+/** „fehlt“: Antriebswerte noch offen; „bereit“: bekannt, aber noch im Probebetrieb; sonst „“. */
+export function antriebstestStand(daten, testbetrieb) {
+  if (fahrverhaltenOffen(daten?.cover).length) return "fehlt";
+  return testbetrieb ? "bereit" : "";
+}
+
+/** Einstellungen für alle Rollläden, die zur Einrichtung gehören: Text und Reiter, in dem man sie einstellt. */
+const NOCH_ZU_TUN = {
+  aussentemperatur: { text: "Außentemperatur wählen: Hitzeschutz, Jahreszeit und Frost-Schutz brauchen sie.", reiter: "wetter" },
+  bundesland: { text: "Bundesland wählen: für regionale Feiertage im Zeit-Modus und im Sonderzeitraum.", reiter: "allgemein" },
+};
+
+/** Zeilen des Hinweises „Noch zu tun“; leer, solange noch kein Rollladen angelegt ist (dort führt der Willkommenstext). */
+export function nochZuTun(offen, anzahlRollladen, brauchtTemperatur = true) {
+  if (!anzahlRollladen || !Array.isArray(offen)) return [];
+  return offen.filter((k) => NOCH_ZU_TUN[k] && (k !== "aussentemperatur" || brauchtTemperatur)).map((k) => ({ schluessel: k, ...NOCH_ZU_TUN[k] }));
+}
+
+/** Alle Reiterleisten, auch die der Modi; für den Rand-Verlauf, der zeigt, dass es seitlich weitergeht. */
+const ALLE_LEISTEN = "nav.tabs, nav.modus-tabs, nav.unter-tabs";
+
+/** Setzt die Klassen „mehr-links“ und „mehr-rechts“, solange die Leiste seitlich weiterläuft. */
+export function leistenRand(leiste) {
+  const max = leiste.scrollWidth - leiste.clientWidth;
+  const links = leiste.scrollLeft > 2;
+  const rechts = max > 2 && leiste.scrollLeft < max - 2;
+  for (const el of [leiste, leiste.parentElement?.classList.contains("leiste-huelle") ? leiste.parentElement : null]) {
+    el?.classList.toggle("mehr-links", links);
+    el?.classList.toggle("mehr-rechts", rechts);
+  }
+}
+
+/** Legt Pfeil-Knöpfe ‹ › neben eine Leiste; sie erscheinen nur, solange es in die Richtung weitergeht. */
+function leistenPfeile(leiste) {
+  if (leiste.parentElement?.classList.contains("leiste-huelle")) return;
+  const huelle = document.createElement("div");
+  huelle.className = "leiste-huelle";
+  leiste.replaceWith(huelle);
+  huelle.append(leiste);
+  for (const [richtung, zeichen] of [[-1, "‹"], [1, "›"]]) {
+    const knopf = document.createElement("button");
+    knopf.type = "button";
+    knopf.className = `leiste-pfeil ${richtung < 0 ? "links" : "rechts"}`;
+    knopf.textContent = zeichen;
+    knopf.setAttribute("aria-hidden", "true");
+    knopf.tabIndex = -1;
+    knopf.addEventListener("click", () => leiste.scrollBy({ left: richtung * leiste.clientWidth * 0.7, behavior: "smooth" }));
+    huelle.append(knopf);
+  }
+}
 
 /** Was beim Anlernen erkannt wurde, in der Sprache des Benutzers (Sätze wie in logic/anlernen.py). */
 export function anlernText(g) {
@@ -105,7 +179,7 @@ const MODUS_INFO = {
   },
   schlaf: {
     icon: "🌙", label: "Schlafmodus", verfuegbar: false, veraltet: true,
-    kurz: "Der Schlafmodus ist jetzt Teil des Begrenzers (Feste Position).",
+    kurz: "Der Schlafmodus ist jetzt Teil der Grenze/Sperre (Feste Position).",
   },
   hitzeschutz: {
     icon: "☀️", label: "Hitzeschutz", verfuegbar: true, satz: "Schatten bei Sonne und Hitze.",
@@ -116,12 +190,12 @@ const MODUS_INFO = {
     kurz: "Fährt bei Sturm, Regen, Gewitter oder Hagel auf eine je Auslöser eingestellte Position – mit Freigabe-Schwellen und Ruhezeiten, damit nichts hin- und herfährt. Stelle ihn in der Modus-Liste weit nach oben.",
   },
   begrenzer: {
-    icon: "🚧", label: "Begrenzer", verfuegbar: true, satz: "Feste Position, Grenze oder Sperre.",
+    icon: "🚧", label: "Grenze/Sperre", verfuegbar: true, satz: "Feste Position, Grenze oder Sperre.",
     kurz: "Hält eine feste Position (z. B. Mittagsschlaf) oder begrenzt den Rollladen auf einen Bereich mit Mindest- und/oder Höchstposition (z. B. Katzenschutz) oder sperrt automatische Fahrten (z. B. Frost) – per Schalter, optional nur wenn eine Bedingung erfüllt ist.",
   },
 };
 const MODUS_TEXT = Object.fromEntries(Object.entries(MODUS_INFO).map(([k, v]) => [k, v.label]));
-const FAEHIGKEIT_TEXT = { "": "– noch offen (Antriebstest) –", ja: "Ja", nein: "Nein" };
+const FAEHIGKEIT_TEXT = { "": "– noch offen (Messfahrt) –", ja: "Ja", nein: "Nein" };
 /** Farbe des Zustandspunkts auf der Rollladenkarte. */
 export function punktKlasse(zustand) {
   if (zustand === "open") return "offen";
@@ -151,9 +225,9 @@ export function hilfeTeilen(text) {
   return null;
 }
 
-/** Felder des Fahrverhaltens, die der Antriebstest füllen muss (leer = noch offen). */
-export const FAHRVERHALTEN = { fahrstatus: "Meldet „öffnet/schließt“", position: "Position anfahrbar", stopp: "Stopp möglich", handbedienung: "Handbedienung erkennen an" };
-/** Namen der noch offenen Felder des Fahrverhaltens („auto“ aus alten Ständen zählt als offen). */
+/** Felder der Antriebswerte, die die Messfahrt füllen muss (leer = noch offen). */
+export const FAHRVERHALTEN = { fahrstatus: "Meldet „öffnet/schließt“", position: "Position anfahrbar", stopp: "Stopp möglich", handbedienung: "Art der Bedienung" };
+/** Namen der noch offenen Felder der Antriebswerte („auto“ aus alten Ständen zählt als offen). */
 export function fahrverhaltenOffen(cover) {
   return Object.entries(FAHRVERHALTEN).filter(([feld]) => [undefined, null, "", "auto"].includes(cover?.[feld])).map(([, name]) => name);
 }
@@ -552,13 +626,13 @@ export function zielPlatz(rects, y, von) {
   return rects.length - 1;
 }
 
-/** Vorgaben der Zentrale für Sprünge und Antriebstest (wie in zentrale.py / logic/spruenge.py). */
+/** Vorgaben der Zentrale für Sprünge und Messfahrt (wie in zentrale.py / logic/spruenge.py). */
 const ZENTRALE_SPRUNG_VORGABEN = {
   sprung_schwelle_prozent: 20, sprung_rueckkehr_s: 90, sprung_hinweis_anzahl: 2, sprung_hinweis_tage: 7,
   antriebstest_beobachten_s: 120, antriebstest_fremd_s: 90,
 };
 
-/** Schritte des Antriebstests (Anzeige „Danach: …“). */
+/** Schritte der Messfahrt (Anzeige „Danach: …“). */
 const AT_SCHRITTE = {
   vorbereitung: "ganz auf", zu: "ganz zu", auf: "ganz auf", stopp: "Stopp", position: "Position", zurueck: "ganz auf",
   hand: "von Hand", ausrollen: "von Hand", beobachten: "beobachten", fremd_hin: "anderes Cover", fremd_zurueck: "anderes Cover",
@@ -597,7 +671,7 @@ function seitIso(iso) {
   return Number.isFinite(t) ? Math.max(0, (Date.now() - t) / 1000) : 0;
 }
 
-/** Name eines Schritts des Antriebstests; weitere Durchläufe („zu2“, „pause2“) mit Nummer. */
+/** Name eines Schritts der Messfahrt; weitere Durchläufe („zu2“, „pause2“) mit Nummer. */
 export function atSchrittName(x, mehrere = false) {
   const m = /^(zu|auf|pause)(\d+)$/.exec(x || "");
   if (!m) {
@@ -607,16 +681,16 @@ export function atSchrittName(x, mehrere = false) {
   return m[1] === "pause" ? tr("Pause") : `${m[2]}. ${tr(AT_SCHRITTE[m[1]])}`;
 }
 
-/** Was der Antriebstest messen kann (Auswahl „Was soll gemessen werden?“). */
+/** Was die Messfahrt messen kann (Auswahl „Was soll gemessen werden?“). */
 export const AT_UMFAENGE = {
-  komplett: ["Komplett", "Alles: Fahrten mit allen Meldungen, Stopp, Position, Handbedienung und Beobachten. Ergibt Vorschläge für das ganze Fahrverhalten."],
+  komplett: ["Komplett", "Alles: Fahrten mit allen Meldungen, Stopp, Position, Handbedienung und Beobachten. Ergibt Vorschläge für alle Antriebswerte."],
   fahrzeit: ["Nur Fahrzeiten", "Mehrere Durchläufe ganz zu und ganz auf mit Pause gegen Überhitzung; vorgeschlagen wird die längste Zeit plus Puffer (10\u00a0%, mindestens 2 Sekunden)."],
   faehigkeiten: ["Nur Stopp und Position", "Ganz zu und auf (als Grundlage), dann unterwegs anhalten und eine Position anfahren."],
   hand: ["Nur Handbedienung", "Du fährst den Rollladen einmal selbst; danach wird kurz beobachtet."],
   spruenge: ["Nur Sprünge beobachten", "Der Rollladen steht; gemeldet wird jede Bewegung ohne Befehl, auf Wunsch während ein anderes Cover fährt."],
 };
 
-/** Ungefähre Dauer des Antriebstests in Minuten (zur Anzeige vor dem Start). */
+/** Ungefähre Dauer der Messfahrt in Minuten (zur Anzeige vor dem Start). */
 export function atDauerMin({ umfang = "komplett", durchlaeufe = 1, pause_s = 120, fremd = false, fahrzeit_s = null } = {}) {
   const f = (Number(fahrzeit_s) > 0 ? Number(fahrzeit_s) : 30) + 10;
   const n = Math.max(1, Number(durchlaeufe) || 1);
@@ -632,17 +706,17 @@ export function atDauerMin({ umfang = "komplett", durchlaeufe = 1, pause_s = 120
   return Math.max(1, Math.round(s / 60));
 }
 
-/** Felder, die der Antriebstest vorschlagen kann (alle unter ``cover``). */
+/** Felder, die die Messfahrt vorschlagen kann (alle unter ``cover``). */
 const AT_FELDER = {
   fahrstatus: "Meldet „öffnet/schließt“", meldeverzoegerung_s: "Verzögerung der Rückmeldung",
   fahrzeit_zu_s: "Fahrzeit zu", fahrzeit_auf_s: "Fahrzeit auf", position: "Position anfahrbar",
-  stopp: "Stopp möglich", handbedienung: "Handbedienung erkennen an",
+  stopp: "Stopp möglich", handbedienung: "Art der Bedienung",
 };
 
 /** Wert eines Vorschlags lesbar machen. */
 export function atWert(feld, wert) {
   if (wert == null || wert === "" || wert === "auto") return SPRACHE === "de" ? "offen" : "not set"; // „offen“ heißt sonst „open“
-  if (feld === "handbedienung") return wert === "befehle" ? tr("Befehlen in Home Assistant") : tr("Rückmeldungen des Antriebs");
+  if (feld === "handbedienung") return wert === "befehle" ? tr("Nur über Home Assistant") : tr("Auch am Antrieb selbst");
   if (["fahrstatus", "position", "stopp"].includes(feld)) return { ja: tr("ja"), nein: tr("nein") }[wert] || String(wert);
   return `${wert} s`;
 }
@@ -673,7 +747,7 @@ export function leererRollladen() {
   return {
     name: "",
     anzeigename: "",
-    // Fahrverhalten bleibt leer, bis der Antriebstest es füllt
+    // Antriebswerte bleiben leer, bis die Messfahrt es füllt
     cover: { entity_id: "", position: null, stopp: null, fahrstatus: null, fahrzeit_auf_s: null, fahrzeit_zu_s: null, invertiert: false, handbedienung: null, meldeverzoegerung_s: null },
     bereich: null,
     behangtyp: "rollladen",
@@ -717,6 +791,7 @@ export function leereZeitEinstellungen() {
   return {
     jahreszeit_modus: "automatisch",
     jahreszeit_entitaet: null,
+    sommer_wie_winter: false,
     plaene: { sommer: plan(false, "blueHourDuskStart", "goldenHourDawnEnd"), winter: plan(true, "blueHourDuskEnd", "goldenHourDawnStart") },
     alternative_bedingung: null,
     pause_nach_schlummer_latch: true,
@@ -766,6 +841,7 @@ export function leereSchlummerEinstellungen() {
   return {
     jahreszeit_modus: "automatisch",
     jahreszeit_entitaet: null,
+    sommer_wie_winter: false,
     plaene: { sommer: plan("nauticalDawn"), winter: plan("blueHourDuskEnd") },
     gueltig_bis: "goldenHourDawnEnd",
     ende: null,
@@ -803,7 +879,7 @@ export function fehlendeAngaben(entwurf, schritt) {
     const e = m.einstellungen;
     if (m.typ === "zeit" || m.typ === "schlummer") {
       for (const [k, name] of [["winter", tr("Winter")], ["sommer", tr("Sommer")]]) {
-        const p = e.plaene[k];
+        const p = planVon(e, k);
         if (!p.aktiv) continue;
         if (m.typ === "schlummer") { pruefe(p.position, `${name}: ${tr("Position")}`); continue; }
         pruefe(p.zufahren.position, `${name}: ${tr("Position beim Zufahren")}`);
@@ -1154,7 +1230,7 @@ export function leereBegrenzerEinstellungen() {
   return { art: "grenzen", min_position: null, max_position: null, fest_position: null, bedingung: null, sperr_richtung: "alle", sperr_wetter: false, ignorieren_s: 0, min_vorrang: false };
 }
 
-/** Älterer Begrenzer ohne Art: war eine feste Position gesetzt, bleibt es dabei. */
+/** Ältere Grenze/Sperre ohne Art: war eine feste Position gesetzt, bleibt es dabei. */
 export function begrenzerArtErgaenzen(e) {
   if (!e.art) e.art = gesetzt(e.fest_position) ? "fest" : "grenzen";
 }
@@ -1207,7 +1283,7 @@ export function begrenzerText(e) {
     if (gesetzt(e.min_position)) teile.push(`${tr("darf nicht unter {wert} % zufahren", { wert: e.min_position })}${e.min_vorrang ? ` ${tr("(geht vor jeder Höchstposition und dem Alarm)")}` : ""}`);
     if (gesetzt(e.max_position)) teile.push(tr("darf nicht über {wert} % auffahren", { wert: e.max_position }));
   }
-  if (!teile.length) return tr("Noch keine Position eingestellt – der Begrenzer tut nichts.");
+  if (!teile.length) return tr("Noch keine Position eingestellt – die Grenze/Sperre tut nichts.");
   return `${teile.join("; ")}. ${wann}`;
 }
 
@@ -1817,6 +1893,23 @@ function lamellenZusatz(wert) {
   return wert === null || wert === undefined || wert === "" ? "" : ` ${tr("(Lamellen {wert} %)", { wert })}`;
 }
 
+/** Der Plan, der für die Jahreszeit gilt: mit „Sommer wie Winter“ der Winter-Plan. */
+const LAENDER_CODES = ["DE", "AT", "CH", "LI", "LU", "BE", "NL", "FR", "IT", "ES", "PT", "PL", "CZ", "SK", "HU", "SI", "HR", "DK", "SE", "NO", "FI", "IE", "GB"];
+
+/** Auswahl für „Land“: häufige Länder mit Namen in der Sprache des Benutzers; ein anderer gespeicherter Code bleibt wählbar. */
+export function landOptionen(aktuell, vorgabe) {
+  let namen = null;
+  try { namen = new Intl.DisplayNames([SPRACHE], { type: "region" }); } catch { namen = null; }
+  const name = (c) => (namen ? namen.of(c) || c : c);
+  const codes = [...LAENDER_CODES];
+  for (const c of [String(aktuell || "").toUpperCase(), String(vorgabe || "").toUpperCase()]) if (/^[A-Z]{2}$/.test(c) && !codes.includes(c)) codes.push(c);
+  return [["", tr("– Standard von Home Assistant –")], ...codes.map((c) => [c, `${name(c)} (${c})`])];
+}
+
+export function planVon(e, k) {
+  return k === "sommer" && e.sommer_wie_winter ? e.plaene.winter : e.plaene[k];
+}
+
 export function planText(info, jahreszeit, p) {
   if (!p.aktiv) return tr("Der {plan}-Plan ist ausgeschaltet – in dieser Jahreszeit meldet der Modus nichts.", { plan: tr(grossAnfang(jahreszeit)) });
   const z = p.zufahren;
@@ -1857,7 +1950,7 @@ export function schlummerText(info, e) {
     const zeiten = p.zeitpunkte.map((z) => zeitpunktText(info, z)).join(` ${tr("oder")} `);
     return `${tr(name)}: ${tr("zufahren ab {zeiten} auf {position} %", { zeiten: zeiten || tr("(kein Zeitpunkt)"), position: proz(p.position) })}${lamellenZusatz(p.lamellen)}.`;
   };
-  let text = `${teil("Winter", e.plaene.winter)} ${teil("Sommer", e.plaene.sommer)} ${tr("Danach bleibt der Rollladen zu, bis jemand ihn aufhebt")}`;
+  let text = `${teil("Winter", e.plaene.winter)} ${teil("Sommer", planVon(e, "sommer"))} ${tr("Danach bleibt der Rollladen zu, bis jemand ihn aufhebt")}`;
   const gebraucht = [e.aufheben_bei_manuell ? tr("durch Öffnen von Hand") : null, tr("per Schalter"), tr("per Reset")].filter(Boolean);
   if (e.ende) gebraucht.push(tr("automatisch ab {zeit}", { zeit: zeitpunktText(info, e.ende) }));
   text += ` – ${gebraucht.slice(0, -1).join(", ")}${gebraucht.length > 1 ? ` ${tr("oder")} ` : ""}${gebraucht.at(-1)}.`;
@@ -1896,6 +1989,7 @@ function fensterVerhaltenText(m, zustaende) {
   const eigene = [];
   if (m.typ === "zeit") {
     for (const [k, name] of [["winter", "Winter"], ["sommer", "Sommer"]]) {
+      if (k === "sommer" && m.einstellungen.sommer_wie_winter) continue;
       const p = m.einstellungen.plaene[k];
       if (p.fenster_verhalten) eigene.push([tr("Im {name}-Plan", { name: tr(name) }), p.fenster_verhalten]);
       if (p.fenster_verhalten_alternativ) eigene.push([tr("Im {name}-Plan bei der Alternativen Position", { name: tr(name) }), p.fenster_verhalten_alternativ]);
@@ -2057,6 +2151,7 @@ export class ShuttermindPanel extends HTMLElement {
     clearTimeout(this._ladeTimer);
     try {
       this._info = await this._ws("info");
+      try { this._stand = await this._ws("stand"); } catch { this._stand = null; } // nur Anzeige: nie am Laden scheitern
       const antwort = await this._ws("liste");
       this._liste = antwort.rollladen;
       await this._gruppenLaden();
@@ -2096,10 +2191,13 @@ export class ShuttermindPanel extends HTMLElement {
   _rollladenEntitaet(rollladenId, name, domain, rolle) {
     const eintrag = (this._liste || []).find((x) => x.id === rollladenId);
     const id = eintrag?.entitaeten?.[rolle] || (name ? `${domain}.${haSlug(name)}_${rolle}` : null);
-    return id ? this._hass?.states?.[id] : null;
+    const z = id ? this._hass?.states?.[id] : null;
+    // neu angelegte Schalter heißen „…_probebetrieb“ (früher „…_testbetrieb“)
+    if (!z && !eintrag?.entitaeten?.[rolle] && name && rolle === "testbetrieb") return this._hass?.states?.[`${domain}.${haSlug(name)}_probebetrieb`] || null;
+    return z;
   }
 
-  /** Echter Zustand des Schalters „Testbetrieb“ (nicht der Startwert aus den Einstellungen); ohne Schalter der Startwert. */
+  /** Echter Zustand des Schalters „Probebetrieb“ (nicht der Startwert aus den Einstellungen); ohne Schalter der Startwert. */
   _testbetriebAn(rollladen) {
     const z = this._rollladenEntitaet(rollladen.id, rollladen.daten.name, "switch", "testbetrieb");
     if (z && (z.state === "on" || z.state === "off")) return z.state === "on";
@@ -2126,9 +2224,9 @@ export class ShuttermindPanel extends HTMLElement {
 
   _gruppeOeffnen(id) {
     const g = (this._gruppen || []).find((x) => x.id === id);
-    // dieselbe Ergänzung wie beim Rollladen (Zeit, Schlummer, Begrenzer)
+    // dieselbe Ergänzung wie beim Rollladen (Zeit, Schlummer, Grenze/Sperre)
     const regeln = this._entwurfAus({ modi: g?.regeln || [] }).modi;
-    // die Regeln liegen unter „modi“, damit die Begrenzer-Formulare unverändert funktionieren
+    // die Regeln liegen unter „modi“, damit die Grenze/Sperre-Formulare unverändert funktionieren
     this._entwurf = { name: g?.name || "", rollladen: [...(g?.rollladen || [])], staffelung_s: g?.staffelung_s || 0, modi: regeln, fensterzustaende: [], kontakte: [], cover: {} };
     this._entwurfId = null;
     this._gruppeId = g?.id || null;
@@ -2218,12 +2316,12 @@ export class ShuttermindPanel extends HTMLElement {
     this._zeichne();
   }
 
-  /** Kurzfassung einer Gruppenregel (Begrenzer, Zeit oder Schlummer). */
+  /** Kurzfassung einer Gruppenregel (Grenze/Sperre, Zeit oder Schlummer). */
   _regelKurz(r) {
     const e = r.einstellungen || {};
     if (r.typ === "zeit") {
       return ["winter", "sommer"].filter((k) => e.plaene?.[k]?.aktiv)
-        .map((k) => `${tr(k === "winter" ? "Winter" : "Sommer")}: ${planText(this._info, k, e.plaene[k])}`).join(" · ") || tr("kein Plan aktiv");
+        .map((k) => `${tr(k === "winter" ? "Winter" : "Sommer")}: ${planText(this._info, k, planVon(e, k))}`).join(" · ") || tr("kein Plan aktiv");
     }
     if (r.typ === "schlummer") return schlummerText(this._info, e);
     return begrenzerText(e);
@@ -2326,7 +2424,7 @@ export class ShuttermindPanel extends HTMLElement {
     const abc = (a, b) => String(a).localeCompare(String(b), "de", { numeric: true });
     const karten = [...(this._gruppen || [])].sort((a, b) => abc(a.name || "", b.name || "")).map((g) => {
       const n = this._anzahlMitglieder(g);
-      const info = g.staffelung_s ? tr("Staffelung {s} s", { s: SPRACHE === "de" ? String(g.staffelung_s).replace(".", ",") : g.staffelung_s }) : tr("keine Staffelung");
+      const info = g.staffelung_s ? tr("Versetzt fahren {s} s", { s: SPRACHE === "de" ? String(g.staffelung_s).replace(".", ",") : g.staffelung_s }) : tr("nicht versetzt");
       // gemeinsame Modi als violette Badges (wie die Gruppenmodi auf den Rollladen-Karten); abgeschaltete grau
       const modi = (g.regeln || []).map((r) => `<span class="chip chip-gruppe${r.aktiv === false ? " chip-aus" : ""}" title="${esc(r.aktiv === false ? tr("Modus der Gruppe (abgeschaltet)") : tr("Modus der Gruppe"))}">${this._regelIcon(r)} ${esc(r.name || tr("Modus"))}</span>`).join("");
       const mitglieder = g.rollladen.filter((id) => namen[id]).sort((a, b) => abc(namen[a], namen[b])).map((id) => `<span class="chip">${esc(namen[id])}</span>`).join("");
@@ -2384,19 +2482,19 @@ export class ShuttermindPanel extends HTMLElement {
       .join("");
     const tab = this._grTab || "gruppe";
     const reiter = [["gruppe", tr("👥 Gruppe")], ["regeln", tr("🧩 Modi ({n})", { n: e.modi.length })], ["reihenfolge", tr("☰ Reihenfolge")]]
-      .map(([k, t]) => `<button class="tab ${tab === k ? "aktiv" : ""}" data-aktion="gr-tab" data-tab="${k}">${t}</button>`).join("");
+      .map(([k, t]) => `<button class="tab ${tab === k ? "aktiv" : ""}" data-aktion="gr-tab" data-tab="${k}" title="${esc(t)}">${reiterInhalt(t)}</button>`).join("");
     let inhalt;
     if (tab === "regeln") {
-      const neu = [["begrenzer", tr("+ Begrenzer")], ["zeit", tr("+ Zeit")], ["schlummer", tr("+ Schlummer")]]
+      const neu = [["begrenzer", tr("+ Grenze/Sperre")], ["zeit", tr("+ Zeit")], ["schlummer", tr("+ Schlummer")]]
         .map(([typ, t]) => `<button class="primaer" data-aktion="regel-neu" data-typ="${typ}">${t}</button>`).join("");
-      inhalt = this._karte(tr("Gemeinsame Modi"), tr("Begrenzer, Zeit- und Schlummermodus für die Rollläden dieser Gruppe; jeder Rollladen bekommt einen eigenen Schalter dafür. Wo er gilt, steht unter „Gilt für“, seinen Platz stellst du unter „☰ Reihenfolge“ ein."),
+      inhalt = this._karte(tr("Gemeinsame Modi"), tr("Grenze/Sperre, Zeit- und Schlummermodus für die Rollläden dieser Gruppe; jeder Rollladen bekommt einen eigenen Schalter dafür. Wo er gilt, steht unter „Gilt für“, seinen Platz stellst du unter „☰ Reihenfolge“ ein. Eine Gruppenregel ersetzt nicht die Modi des Rollladens: Sie steht im Reiter „Modi“ jedes Mitglieds als violette Zeile zwischen dessen eigenen Modi, und es gilt immer der oberste Modus, der etwas will. Hat ein Rollladen zusätzlich einen eigenen Modus derselben Art, laufen beide; die Reihenfolge entscheidet."),
         regeln ? `<div class="regel-liste">${regeln}</div>` : `<p class="hinweis">${tr("Noch kein gemeinsamer Modus.")}</p>`, { icon: "🧩", knopf: `<span class="knoepfe">${neu}</span>` });
     } else if (tab === "reihenfolge") {
       inhalt = this._htmlGruppeModiReihenfolge();
     } else {
       inhalt = `${this._karte(tr("Gruppe"), tr("Ein Rollladen darf in mehreren Gruppen sein."),
           `<div class="raster">${this._feld(tr("Name"), "name", e.name, { hinweis: tr("Auch der Name des Geräts in Home Assistant.") })}
-           ${this._feld(tr("Staffelung zwischen den Fahrten"), "staffelung_s", e.staffelung_s, { typ: "zahl", min: 0, max: 60, einheit: tr("Sek."), hinweis: tr("Gilt für Automatik und Gruppentasten, nicht für Alarm, Wetterschutz und einzelne Handbedienung. 0 = nur der „Abstand zwischen Rollläden“.") })}</div>
+           ${this._feld(tr("Versetzt fahren: Abstand zwischen den Fahrten"), "staffelung_s", e.staffelung_s, { typ: "zahl", min: 0, max: 60, einheit: tr("Sek."), hinweis: tr("Gilt für Automatik und Gruppentasten, nicht für Alarm, Wetterschutz und einzelne Handbedienung. 0 = nur der „Abstand zwischen Rollläden“.") })}</div>
            <h4 class="zwischen">🏠 ${tr("Rollläden in dieser Gruppe")} <span class="klein">(${anzahl})</span></h4>
            <p class="hinweis">${tr("Antippen nimmt einen Rollladen auf oder heraus.")}</p>${mitglieder}${this._htmlReihenfolge(e)}`, { icon: "👥" })}
         ${this._gruppeId ? this._karte(tr("Gruppe löschen"), tr("Die Rollläden selbst bleiben, die Regeln der Gruppe entfallen."), "", { icon: "⚠️", klasse: "gefahrbereich", knopf: `<button class="gefahr" data-aktion="gruppe-loeschen">${tr("Löschen")}</button>` }) : ""}`;
@@ -2506,7 +2604,7 @@ export class ShuttermindPanel extends HTMLElement {
         <button class="klein-knopf" data-aktion="rf-runter" data-i="${i}" title="${tr("Nach unten")}" aria-label="${esc(namen[id])} ${tr("nach unten")}" ${i === ids.length - 1 ? "disabled" : ""}>▼</button></li>`).join("");
     return `<p class="label">${tr("Reihenfolge beim Fahren")}</p>
       <ol class="reihenfolge" data-reihenfolge>${zeilen}</ol>
-      <p class="hinweis">${tr("Am Griff ⠿ ziehen oder mit ▲▼ verschieben. Gruppentasten fahren in dieser Reihenfolge; die Automatik auch, wenn eine Staffelung eingestellt ist.")}</p>`;
+      <p class="hinweis">${tr("Am Griff ⠿ ziehen oder mit ▲▼ verschieben. Gruppentasten fahren in dieser Reihenfolge; die Automatik auch, wenn versetztes Fahren eingestellt ist.")}</p>`;
   }
 
   /** Mitglied von Platz ``von`` nach ``nach`` verschieben (nur die sichtbaren Mitglieder zählen). */
@@ -2522,7 +2620,7 @@ export class ShuttermindPanel extends HTMLElement {
   }
 
   /** Ziehen am Griff (Maus und Finger): Zielplatz aus der Zeigerhöhe, beim Loslassen verschieben. */
-  _rfZiehen(ev, von) {
+  _rfZiehen(ev, von, art = "") {
     const liste = this._root.querySelector("[data-reihenfolge]");
     if (!liste) return;
     ev.preventDefault();
@@ -2538,8 +2636,13 @@ export class ShuttermindPanel extends HTMLElement {
       window.removeEventListener("pointermove", bewegt);
       window.removeEventListener("pointerup", ende);
       window.removeEventListener("pointercancel", abbruch);
-      if (nach !== von) this._rfVerschiebe(von, nach);
-      else zeilen.forEach((z) => z.classList.remove("zieht", "rf-ziel"));
+      if (nach !== von) {
+        if (art === "modi") {
+          this._entwurf.modi = verschiebe(this._entwurf.modi, von, nach);
+          this._ungespeichert = true;
+          this._zeichne();
+        } else this._rfVerschiebe(von, nach);
+      } else zeilen.forEach((z) => z.classList.remove("zieht", "rf-ziel"));
     };
     const abbruch = () => {
       nach = von;
@@ -2669,7 +2772,7 @@ export class ShuttermindPanel extends HTMLElement {
       if (m.typ === "sonderzeitraum") m.einstellungen = tiefMischen(leereSonderzeitraumEinstellungen(), m.einstellungen);
       if (m.typ === "manuell") m.einstellungen = tiefMischen(leereManuellEinstellungen(), m.einstellungen);
       if (m.typ === "schlummer") m.einstellungen = tiefMischen(leereSchlummerEinstellungen(), m.einstellungen);
-      if (m.typ === "schlaf") m.typ = "begrenzer"; // Schlafmodus ist jetzt Teil des Begrenzers
+      if (m.typ === "schlaf") m.typ = "begrenzer"; // Schlafmodus ist jetzt Teil der Grenze/Sperre
       if (m.typ === "hitzeschutz") m.einstellungen = tiefMischen(leereHitzeschutzEinstellungen(), { nie_auffahren: false, ...m.einstellungen });
       if (m.typ === "wetterschutz") m.einstellungen = ergaenzeWetterschutz(m.einstellungen || {});
       if (m.typ === "begrenzer") {
@@ -2804,10 +2907,10 @@ export class ShuttermindPanel extends HTMLElement {
     return `<div class="meldung warn cover-wechsel">
       <b>${tr("Anderes Cover gewählt")}</b> ${esc(tr("(bisher {cover}).", { cover: alt }))}
       ${punkte.length
-    ? `<div>${tr("Diese Einstellungen gehören zum alten Antrieb, bitte unter „Fahrverhalten“ prüfen:")}</div><ul>${punkte.map(([n, w]) => `<li>${esc(n)}: <b>${esc(w)}</b></li>`).join("")}</ul>`
-    : `<div>${tr("Für den alten Antrieb ist nichts Besonderes eingestellt (keine Fahrzeiten, Fahrverhalten offen, nicht invertiert).")}</div>`}
-      ${punkte.some(([n]) => n !== tr("Richtung invertiert")) ? `<p><button class="klein-knopf" data-aktion="fahrzeiten-leeren">${tr("Fahrverhalten leeren")}</button> <span class="klein">${tr("Leert Fahrzeiten, Verzögerung, Fähigkeiten und „Handbedienung erkennen an“ des alten Antriebs. Danach den Antriebstest durchführen.")}</span></p>` : ""}
-      <label class="haken"><input type="checkbox" data-aktion="test-nach-wechsel" ${this._testNachWechsel !== false ? "checked" : ""}><span><b>${tr("Nach dem Speichern in den Testbetrieb schalten")}</b><span class="hinweis">${tr("Dann fährt nichts, bis du alles geprüft und den Testbetrieb wieder ausgeschaltet hast.")}</span></span></label>
+    ? `<div>${tr("Diese Einstellungen gehören zum alten Antrieb, bitte unter „Antriebswerte“ prüfen:")}</div><ul>${punkte.map(([n, w]) => `<li>${esc(n)}: <b>${esc(w)}</b></li>`).join("")}</ul>`
+    : `<div>${tr("Für den alten Antrieb ist nichts Besonderes eingestellt (keine Fahrzeiten, Antriebswerte offen, nicht invertiert).")}</div>`}
+      ${punkte.some(([n]) => n !== tr("Richtung invertiert")) ? `<p><button class="klein-knopf" data-aktion="fahrzeiten-leeren">${tr("Antriebswerte leeren")}</button> <span class="klein">${tr("Leert Fahrzeiten, Verzögerung, Fähigkeiten und „Wie wird dieser Rollladen bedient?“ des alten Antriebs. Danach die Messfahrt durchführen.")}</span></p>` : ""}
+      <label class="haken"><input type="checkbox" data-aktion="test-nach-wechsel" ${this._testNachWechsel !== false ? "checked" : ""}><span><b>${tr("Nach dem Speichern in den Probebetrieb schalten")}</b><span class="hinweis">${tr("Dann fährt nichts, bis du alles geprüft und den Probebetrieb wieder ausgeschaltet hast.")}</span></span></label>
     </div>`;
   }
 
@@ -3282,16 +3385,23 @@ export class ShuttermindPanel extends HTMLElement {
     return typeof document !== "undefined" ? document.scrollingElement : null;
   }
 
+  /** Kennung der gezeigten Seite: ein Wechsel (Liste → Rollladen, Assistent-Schritt) beginnt oben, nicht mitten im Text. */
+  _seite() {
+    return this._ansicht === "assistent" ? `assistent:${this._as?.schritt}` : this._ansicht === "bearbeiten" ? `bearbeiten:${this._entwurfId}` : this._ansicht;
+  }
+
   _zeichne() {
     if (!this._root) return;
     const aktiv = this._root.activeElement;
     const fokus = aktiv ? aktiv.getAttribute?.("data-feld") : null;
     const behaelter = this._scrollBehaelter();
-    const oben = behaelter ? behaelter.scrollTop : 0;
+    const jetztOben = behaelter ? behaelter.scrollTop : 0;
+    const oben = scrollZiel(this._seitenKennung, this._seitenKennung = this._seite(), jetztOben, this);
     const leisten = [...this._root.querySelectorAll(LEISTEN)].map((x) => x.scrollLeft);
     this._root.innerHTML = `<style>${STIL}</style><div class="seite">${this._html()}</div>`;
     this._behangWorte();
     this._verdrahte();
+    this._vorschlaege();
     this._fortschrittUhr();
     this._asZeigeZuordnung();
     this._hvSchieben();
@@ -3304,6 +3414,11 @@ export class ShuttermindPanel extends HTMLElement {
         links = leisteScroll(links, leiste.clientWidth, abstand, aktiver.offsetWidth);
       }
       leiste.scrollLeft = links;
+    });
+    this._root.querySelectorAll(ALLE_LEISTEN).forEach((leiste) => {
+      leistenPfeile(leiste);
+      leistenRand(leiste);
+      leiste.addEventListener("scroll", () => leistenRand(leiste), { passive: true });
     });
     if (fokus) {
       const el = this._root.querySelector(`[data-feld="${fokus}"]`);
@@ -3351,6 +3466,11 @@ export class ShuttermindPanel extends HTMLElement {
     if (!html || this._experte()) return html;
     if (!abweichend) return "";
     return `<div class="experte-markiert">${html}<span class="experte-hinweis">🎓 ${tr("Experteneinstellung, vom Standard abweichend")}</span></div>`;
+  }
+
+  /** Ohne Expertenmodus: Hinweis, dass es ausgeblendete Feineinstellungen gibt und wo man sie einschaltet. */
+  _expertenTipp() {
+    return this._experte() ? "" : `<p class="hinweis experten-tipp" data-expertentipp>🎓 ${tr("Weitere Feineinstellungen (z. B. Pausen, Mindeständerung, Symbole) sind ausgeblendet und stehen im Expertenmodus bereit: ⚙ Einstellungen → Reiter „Allgemein“ → Karte „Darstellung“.")}</p>`;
   }
 
   /** Fehlende Positionen („? %“) im schon escapten Text auffällig machen. */
@@ -3483,7 +3603,7 @@ export class ShuttermindPanel extends HTMLElement {
         : `<span class="fehlt">⚠ ${tr("Entität nicht gefunden")}: ${esc(wert)}</span>`;
       nach += o.nachZusatz || "";
     }
-    return this._feld(label, pfad, wert, { ...o, liste, nach, placeholder: o.placeholder || tr("Entität wählen oder eintippen") });
+    return this._feld(label, pfad, wert, { ...o, liste, nach, placeholder: o.placeholder || tr("Entität wählen") });
   }
 
   /** Warnsensoren: je Zeile eine Entität, mit Hinzufügen und Entfernen. ``pfad`` zeigt in ``wurzel``. */
@@ -3518,16 +3638,16 @@ export class ShuttermindPanel extends HTMLElement {
     this._zeichne();
   }
 
-  /** Kasten „Fahrverhalten unvollständig“ mit dem Weg zum Antriebstest. */
+  /** Kasten „Antriebswerte unvollständig“ mit dem Weg zur Messfahrt. */
   _htmlFahrverhaltenOffen(e) {
     const offen = fahrverhaltenOffen(e.cover);
     if (!offen.length) return "";
-    const knopf = this._entwurfId && this._ansicht === "bearbeiten"
-      ? ` <button class="klein-knopf" data-aktion="zum-antriebstest">${tr("🔧 Zum Antriebstest")}</button>`
+    const knopf = this._entwurfId && this._ansicht === "bearbeiten" && this._tab !== "testen"
+      ? ` <button class="klein-knopf" data-aktion="zum-antriebstest">${tr("🔧 Zur Messfahrt")}</button>`
       : "";
-    return `<div class="meldung warn" data-fahrverhalten-offen><b>${tr("Fahrverhalten unvollständig:")}</b>
+    return `<div class="meldung warn" data-fahrverhalten-offen><b>${tr("Antriebswerte unvollständig:")}</b>
       <ul class="fv-offen">${offen.map((x) => `<li>${esc(tr(x))}</li>`).join("")}</ul>
-      <div class="klein">${tr("Am einfachsten mit dem Antriebstest (Reiter „Testen“) ermitteln und die Vorschläge übernehmen. Solange etwas offen ist, lässt sich der Testbetrieb nicht ausschalten.")}</div>${knopf}</div>`;
+      <div class="klein">${tr("Am einfachsten mit der Messfahrt (Reiter „Testen“) ermitteln und die Vorschläge übernehmen. Solange etwas offen ist, lässt sich der Probebetrieb nicht ausschalten.")}</div>${knopf}</div>`;
   }
 
   /** Zeigt, was Home Assistant über das gewählte Cover meldet, und warnt bei fehlender Fahrzeit. */
@@ -3557,7 +3677,7 @@ export class ShuttermindPanel extends HTMLElement {
         ? `${tr("Position")} ${esc(z.attributes.current_position)} %` : tr("ohne Positionsrückmeldung");
       kasten = `🔎 ${esc(tr("Home Assistant meldet für „{entity}“ (aktuell „{zustand}“, {position}):", { entity: eid, zustand: this._coverWort(z, "cover.entity_id"), position }))}
         <ul class="erkannt">${zeilen.join("")}</ul>
-        ${gesehen ? "" : `<div class="klein">${tr("„öffnet/schließt“ erkennt Shuttermind bei der nächsten Fahrt. Steht hier danach noch immer ⏳, meldet der Antrieb es nicht: dann unten die Fahrzeit eintragen.")}</div>`}`;
+        ${gesehen ? "" : `<div class="klein">${tr("„öffnet/schließt“ erkennt Shuttermind bei der nächsten Fahrt. Steht hier danach noch immer „noch nicht gesehen“, meldet der Antrieb es nicht: dann unten die Fahrzeit eintragen.")}</div>`}`;
     }
     const ohneStatus = e.cover.fahrstatus === "nein";
     const ohneZeit = !e.cover.fahrzeit_auf_s && !e.cover.fahrzeit_zu_s;
@@ -3612,6 +3732,62 @@ export class ShuttermindPanel extends HTMLElement {
 
   // ----- Listenansicht ------------------------------------------------------------------------------------------
 
+  /** Probebetrieb an oder aus, mit Knopf zum Umschalten (im Reiter „Allgemein“ des Rollladens). */
+  _htmlProbebetriebZeile(id) {
+    const r = (this._liste || []).find((x) => x.id === id);
+    if (!r) return "";
+    const an = this._testbetriebAn(r);
+    const offen = fahrverhaltenOffen(r.daten?.cover).length > 0;
+    const knopf = an
+      ? `<button class="klein-knopf" data-aktion="testbetrieb-schalten" data-id="${esc(id)}" data-an="0" ${offen ? "disabled" : ""}>${tr("Probebetrieb beenden")}</button>`
+      : `<button class="klein-knopf" data-aktion="testbetrieb-schalten" data-id="${esc(id)}" data-an="1">${tr("Probebetrieb einschalten")}</button>`;
+    const text = an
+      ? (offen ? tr("Probebetrieb: an – der Rollladen berechnet nur und fährt nicht. Beenden geht erst, wenn die Antriebswerte bekannt sind (Reiter „Testen“, Messfahrt).")
+        : tr("Probebetrieb: an – der Rollladen berechnet nur und fährt nicht."))
+      : tr("Probebetrieb: aus – der Rollladen fährt nach seinen Modi.");
+    return `<p class="hinweis" data-testbetrieb-zeile>🔧 ${text} ${knopf}</p>`;
+  }
+
+  /** Probebetrieb eines Rollladens ein- oder ausschalten (Schalter des Geräts); Fehler erscheinen als Meldung. */
+  async _testbetriebSchalten(id, an) {
+    const r = (this._liste || []).find((x) => x.id === id);
+    const geraten = r ? ["probebetrieb", "testbetrieb"].map((n) => `switch.${haSlug(r.daten.name)}_${n}`).find((i) => this._hass?.states?.[i]) : "";
+    const schalter = r?.entitaeten?.testbetrieb || geraten || "";
+    if (!schalter) {
+      this._meldung = tr("Der Schalter „Probebetrieb“ ist noch nicht angelegt. Bitte kurz warten und die Seite neu laden.");
+      this._zeichne();
+      return;
+    }
+    try {
+      await this._hass.callService("switch", an ? "turn_on" : "turn_off", { entity_id: schalter });
+      this._meldung = an ? tr("Probebetrieb eingeschaltet.") : tr("Probebetrieb beendet – der Rollladen fährt jetzt nach seinen Modi.");
+    } catch (err) {
+      this._meldung = fehlertext(err);
+    }
+    this._zeichne();
+  }
+
+  /** Zeile an der Rollladenkarte: fehlt die Messfahrt, oder ist die Antriebswerte bekannt und der Probebetrieb kann aus. */
+  _htmlAntriebstestZeile(r) {
+    const art = antriebstestStand(r.daten, this._testbetriebAn(r));
+    if (art === "fehlt") {
+      return `<div class="rk-zeile at-fehlt">🔧 <b>${tr("Messfahrt fehlt")}</b> <span class="klein">${tr("– so weiß Shuttermind, wie der Antrieb meldet und wie lange er fährt.")}</span>
+        <button class="klein-knopf" data-aktion="antriebstest-karte" data-id="${esc(r.id)}">${tr("Zur Messfahrt")}</button></div>`;
+    }
+    if (art === "bereit") return `<div class="rk-zeile at-ok">✓ ${tr("Antriebswerte bekannt")} <span class="klein">${tr("– der Probebetrieb kann beendet werden.")}</span>
+        <button class="klein-knopf" data-aktion="testbetrieb-schalten" data-id="${esc(r.id)}" data-an="0">${tr("Probebetrieb beenden")}</button></div>`;
+    return "";
+  }
+
+  /** Kasten „Noch zu tun“ mit Sprung in die Einstellungen für alle Rollläden. */
+  _htmlNochZuTun() {
+    const brauchtTemperatur = this._liste.some((x) => (x.daten?.modi || []).some((m) => (m.typ === "hitzeschutz" || m.typ === "wetterschutz") && m.aktiv !== false));
+    const zeilen = nochZuTun(this._info?.zentrale_offen, this._liste.length, brauchtTemperatur);
+    if (!zeilen.length) return "";
+    return `<div class="meldung warn noch-zu-tun" data-noch-zu-tun><b>${tr("Noch zu tun")}</b>
+      <ul>${zeilen.map((z) => `<li>${esc(tr(z.text))} <button class="klein-knopf" data-aktion="noch-zu-tun" data-tab="${esc(z.reiter)}">${tr("Jetzt einstellen")}</button></li>`).join("")}</ul></div>`;
+  }
+
   _htmlListe(fehler, meldung) {
     const karten = this._liste
       .map((r) => {
@@ -3628,13 +3804,14 @@ export class ShuttermindPanel extends HTMLElement {
         const status = this._statusZustand(r);
         const wort = !coverZustand ? "" : (d.behangtyp === "markise" && MARKISE_ZUSTAND[coverZustand.state] && tr(MARKISE_ZUSTAND[coverZustand.state].toLowerCase())) || zustandDeutsch(coverZustand.state);
         return `<article class="rollladen-karte" data-id="${esc(r.id)}"${this._behangMarke([r.id])}>
-          <div class="rk-kopf"><h3>${esc(d.name)}</h3>${r.hinweise ? `<span class="etikett hinweise" title="${tr("Hinweise zu den Einstellungen – beim Bearbeiten oben zu sehen")}">⚠ ${r.hinweise}</span>` : ""}${{ test: `<span class="etikett laeuft">🔧 ${tr("Test läuft")}</span>` }[this._testLaeuft(r)] || ""}${this._testbetriebAn(r) ? `<span class="etikett warn">${tr("Testbetrieb")}</span>` : `<span class="etikett gruen">${tr("Aktiv")}</span>`}</div>
+          <div class="rk-kopf"><h3>${esc(d.name)}</h3>${r.hinweise ? `<span class="etikett hinweise" title="${tr("Hinweise zu den Einstellungen – beim Bearbeiten oben zu sehen")}">⚠ ${r.hinweise}</span>` : ""}${{ test: `<span class="etikett laeuft">🔧 ${tr("Test läuft")}</span>` }[this._testLaeuft(r)] || ""}${this._testbetriebAn(r) ? `<span class="etikett warn">${tr("Probebetrieb")}</span>` : `<span class="etikett gruen">${tr("Aktiv")}</span>`}</div>
           <div class="rk-zeile"><span class="zustand-punkt ${esc(punktKlasse(coverZustand?.state))}" title="${esc(coverZustand ? wort : tr("unbekannt"))}"></span>${esc(this._anzeigeName(cover) || cover)}${coverZustand ? ` <span class="klein">· ${esc(wort)}${coverZustand.attributes?.current_position != null ? `, ${coverZustand.attributes.current_position} %` : ""}${d.behangtyp === "jalousie" && coverZustand.attributes?.current_tilt_position != null ? `, ${tr("Lamellen {pos} %", { pos: coverZustand.attributes.current_tilt_position })}` : ""}</span>` : ""}</div>
           ${status ? `<div class="rk-zeile"><span class="klein">${tr("Status")}</span> ${esc(status)}</div>` : ""}
+          ${this._htmlAntriebstestZeile(r)}
           <div class="chips">${modi || `<span class="klein">${tr("Keine Modi eingerichtet")}</span>`}</div>
           <div class="rk-knoepfe">
             <button class="primaer" data-aktion="bearbeiten" data-id="${esc(r.id)}">${tr("Bearbeiten")}</button>
-            <button class="gefahr" data-aktion="loeschen" data-id="${esc(r.id)}">${tr("Löschen")}</button>
+            <button class="gefahr klein-knopf" data-aktion="loeschen" data-id="${esc(r.id)}">${tr("Löschen")}</button>
           </div></article>`;
       });
     const arten = [["rollladen", "🏠", tr("Rollläden"), tr("Rollladen")], ["markise", "⛱", tr("Markisen"), tr("Markise")], ["jalousie", "🪟", tr("Jalousien"), tr("Jalousie")]]
@@ -3652,11 +3829,25 @@ export class ShuttermindPanel extends HTMLElement {
       const ohne = waehlbar.filter((a) => !a.liste.length).map(knopf).join("");
       rolllaeden = vorhanden.map((a, i) => `<div data-behang="${a.behang}">${block(a.icon, a.titel, a.liste, knopf(a) + (i ? "" : ohne))}</div>`).join("");
     } else rolllaeden = block(vorhanden[0].icon, vorhanden[0].titel, vorhanden[0].liste, waehlbar.map(knopf).join(""));
-    return `<div class="kopfzeile"><h1>Shuttermind</h1>
+    return `<div class="kopfzeile"><div><h1>Shuttermind</h1>${this._htmlStand()}</div>
         <div class="kopf-knoepfe"><button data-aktion="zentrale">⚙️ ${tr("Einstellungen")}</button></div></div>
       ${fehler}${meldung}
+      ${this._htmlNochZuTun()}
       ${rolllaeden}
       ${this._htmlGruppenListe()}`;
+  }
+
+  /** Kleine Zeile unter der Überschrift: Version, auf der eigenen Instanz Zwischenstand und fehlender Neustart. */
+  _htmlStand() {
+    const s = this._stand;
+    if (!s || !s.version) return "";
+    const teile = ["v" + s.version];
+    if (s.dev) teile.push("dev");
+    if (s.commit) teile.push(s.commit);
+    const hinweis = s.neustart
+      ? ` · <b class="stand-neustart">${esc(s.laeuft ? tr("Neustart nötig (läuft noch: {commit})", { commit: s.laeuft }) : tr("Neustart nötig"))}</b>`
+      : "";
+    return `<div class="klein stand">${esc(teile.join(" · "))}${hinweis}</div>`;
   }
 
   _htmlNichtGeladen() {
@@ -3667,9 +3858,9 @@ export class ShuttermindPanel extends HTMLElement {
   _htmlLeer() {
     return `<p><b>${tr("Willkommen bei Shuttermind!")}</b> ${tr("Noch kein Rollladen angelegt. So geht es los:")}</p>
       <ol class="schritte">
-        <li><b>${tr("Einstellungen")}</b> ${tr("öffnen und Bundesland sowie Außentemperatur-Sensor eintragen.")}</li>
+        <li><b>${tr("Einstellungen")}</b> ${tr("öffnen: im Reiter „Allgemein“ das Bundesland wählen, im Reiter „Wetter“ den Außentemperatur-Sensor eintragen.")}</li>
         <li><b>+ ${tr("Rollladen")}</b>: ${tr("Der Assistent fragt der Reihe nach, was der Rollladen können soll.")}</li>
-        <li>${tr("Neue Rollläden starten im <b>Testbetrieb</b>: Es wird berechnet und angezeigt, aber noch nicht gefahren.")}</li>
+        <li>${tr("Neue Rollläden starten im <b>Probebetrieb</b>: Es wird berechnet und angezeigt, aber noch nicht gefahren.")}</li>
       </ol>`;
   }
 
@@ -3725,7 +3916,7 @@ export class ShuttermindPanel extends HTMLElement {
       a.vorlage = { name: vorlage.daten.name, geometrie: {} };
       this._entwurf.name = "";
       this._entwurf.anzeigename = "";
-      // Antrieb, Fahrzeiten und Fahrverhalten gehören nicht zur Kopie: das klärt der Antriebstest des neuen Antriebs
+      // Antrieb, Fahrzeiten und Antriebswerte gehören nicht zur Kopie: das klärt die Messfahrt des neuen Antriebs
       this._entwurf.cover = { ...leererRollladen().cover };
       this._entwurf.testbetrieb = true;
       for (const m of this._entwurf.modi) {
@@ -3931,6 +4122,18 @@ export class ShuttermindPanel extends HTMLElement {
     return `${this._asJaNein(frage, hinweis, treffer.length > 0)}${treffer.length ? vorab + karten : ""}`;
   }
 
+  /** Zeit-Schritt: gilt der Modus auch im Sommer? (Der Sommer-Plan ist zunächst aus.) */
+  _asSommerFrage() {
+    const zeiten = this._entwurf.modi.map((m, i) => [m, i]).filter(([m]) => m.typ === "zeit");
+    return zeiten.map(([m, i]) => {
+      const e = m.einstellungen;
+      const wie = !!e.sommer_wie_winter;
+      const aus = !wie && !e.plaene.sommer.aktiv;
+      return `<div class="as-block">${this._haken(tr("Im Sommer genauso fahren (Sommer-Plan wie Winter-Plan)"), `modi.${i}.einstellungen.sommer_wie_winter`, wie, tr("Sonst gilt im Sommer der eigene Sommer-Plan (siehe Reiter unten)."))}
+        ${aus ? `<p class="meldung warn">${tr("Der Sommer-Plan ist ausgeschaltet: Im Sommer fährt dieser Modus nicht. Schalte ihn unten im Reiter „Sommer-Plan“ ein oder setze den Haken oben.")}</p>` : ""}</div>`;
+    }).join("");
+  }
+
   _bestaetigenWahl(basis, m) {
     const wie = (m.karte_bestaetigen || "nein") === "nein" ? "" : this._auswahl(tr("Wie bestätigen"), `${basis}.karte_bestaetigen_art`, m.karte_bestaetigen_art || "tippen",
       [["tippen", tr("Zweimal tippen (innerhalb von 2 Sekunden)")], ["dialog", tr("Nachfragen (Dialog)")], ["beides", tr("Zweimal tippen und dann nachfragen")]]);
@@ -3939,7 +4142,7 @@ export class ShuttermindPanel extends HTMLElement {
       { hinweis: tr("Gegen versehentliches Antippen in der Rollladen- und Gruppenkarte. Geräteseite und Automationen schalten weiter direkt.") }) + wie;
   }
 
-  /** Soll der Schalter des Begrenzers nach dem Anlegen ein- oder ausgeschaltet sein? */
+  /** Soll der Schalter der Grenze/Sperre nach dem Anlegen ein- oder ausgeschaltet sein? */
   _asStartAn(m, i) {
     const an = m.start_an !== false;
     const knopf = (wert, text) => `<button class="klein-knopf ${an === wert ? "primaer" : ""}" data-aktion="as-start-an" data-i="${i}" data-wert="${wert ? "an" : "aus"}" aria-pressed="${an === wert}">${text}</button>`;
@@ -4008,6 +4211,7 @@ export class ShuttermindPanel extends HTMLElement {
       // als Vorlage taugt nur derselbe Behang
       const vorlagen = this._liste.filter((r) => behangVon(r.daten) === behangVon(e)).map((r) => `<button data-aktion="as-start" data-wert="${esc(r.id)}">📋 ${esc(tr("Wie „{name}“", { name: r.daten.name }))}</button>`).join("");
       return `<h3 class="as-frage">${tr("Womit möchtest du anfangen?")}</h3>
+        <p class="hinweis">${tr("Der Assistent stellt kurze Fragen, in der Regel etwa 5 Minuten. Angelegt wird erst ganz am Ende mit „Anlegen“; bis dahin kannst du jederzeit zurück. Eine Regel, die dem Rollladen sagt, was er tun soll (z. B. Zeit, Hitzeschutz, Wetterschutz), heißt hier „Modus“; der Assistent fragt sie der Reihe nach ab.")}</p>
         ${vorlagen ? `<p class="hinweis">${tr("Eine Vorlage wird einmalig kopiert; spätere Änderungen dort wirken nicht auf den neuen Rollladen. Du gehst dieselben Schritte durch wie bei den geführten Fragen, nur schon ausgefüllt.")}</p><div class="as-janein">${vorlagen}</div>` : ""}
         <div class="as-janein"><button class="primaer" data-aktion="as-start" data-wert="">${tr("✨ Geführte Fragen")}</button>
           <button data-aktion="neu">${tr("Ohne Assistent (leeres Formular)")}</button></div>`;
@@ -4019,8 +4223,8 @@ export class ShuttermindPanel extends HTMLElement {
           ${this._entitaet(tr("Rollladen (Cover)"), "cover.entity_id", e.cover.entity_id, "dl-cover")}
           ${benutzt ? `<div class="meldung warn" style="grid-column: 1 / -1">${esc(tr("Dieses Cover wird schon von „{name}“ gesteuert. Zwei Behänge auf einem Antrieb arbeiten gegeneinander.", { name: benutzt.daten.name }))}</div>` : ""}
           ${this._feld(tr("Name"), "name", e.name, { hinweis: tr("So heißt der Rollladen in Shuttermind, z. B. „Wohnzimmer links“.") })}
-          ${this._feld(tr("Anzeigename in den Karten"), "anzeigename", e.anzeigename, { hinweis: tr("Leer = wie „Name“. Gilt nur in den Karten; Gerät, Entitäten und Panel behalten den Namen.") })}
-          ${this._feld(tr("Standardposition"), "standardposition", e.standardposition, { typ: "prozent", min: 0, max: 100, hinweis: tr("Gilt, wenn gerade kein Modus etwas anderes will. 100 % = ganz auf.") })}
+          ${this._feld(tr("Anzeigename in den Karten"), "anzeigename", e.anzeigename, { placeholder: e.name || "", hinweis: tr("Leer = wie „Name“. Gilt nur in den Karten; Gerät, Entitäten und Panel behalten den Namen.") })}
+          ${this._feld(tr("Standardposition (Pflicht)"), "standardposition", e.standardposition, { typ: "prozent", min: 0, max: 100, hinweis: tr("Pflicht. Die Position, auf der der Rollladen steht, wenn kein Modus etwas anderes will, z. B. tagsüber nach dem Auffahren. 100 % = ganz auf, so wird niemand ausgesperrt.") })}
         </div>
         ${this._htmlBehang(e)}
         <div class="raster thema">${this._htmlHandbedienung(e)}</div>
@@ -4044,22 +4248,24 @@ export class ShuttermindPanel extends HTMLElement {
       }
       return `${this._asJaNein(tr("Gibt es einen Fenster- oder Türkontakt?"), tr("Damit der Rollladen z. B. bei offener Terrassentür nicht zufährt. Hat das Fenster mehrere Sensoren (z. B. Tür und Fenster), trage alle ein."), !!k)}${felder}`;
     }
-    if (schritt === "zeit") return this._asModusSchritt("zeit", tr("Soll der Rollladen abends zu- und morgens auffahren?"), tr("Winter- und Sommer-Plan werden getrennt eingeschaltet. Morgens endet das Zufahren, dann übernimmt die Standardposition ({position} %); „Aktiv auffahren“ braucht es nur für eine andere Position.", { position: proz(e.standardposition) }), ["bedingung"]);
+    if (schritt === "zeit") return this._asModusSchritt("zeit", tr("Soll der Rollladen abends zu- und morgens auffahren?"), tr("Winter- und Sommer-Plan werden getrennt eingeschaltet. Morgens endet das Zufahren, dann übernimmt die Standardposition ({position} %); „Selbst auffahren (statt Standardposition)“ braucht es nur für eine andere Position.", { position: proz(e.standardposition) }), ["bedingung"], this._asSommerFrage());
     if (schritt === "manuell") return this._asModusSchritt("manuell", tr("Soll Bedienung von Hand die Automatik pausieren?"), tr("Sonst überschreibt die Automatik, was du von Hand eingestellt hast."), ["spielschutz"]);
-    if (schritt === "schlummer") return this._asModusSchritt("schlummer", tr("Soll der Rollladen z. B. in der Früh zubleiben, bis ihn jemand von Hand öffnet?"), tr("Der Schlummermodus fährt zur eingestellten Zeit zu und bleibt zu, auch wenn andere Modi auffahren würden."), ["latch"]);
+    if (schritt === "schlummer") return this._asModusSchritt("schlummer", tr("Soll der Rollladen z. B. in der Früh zubleiben, bis ihn jemand von Hand öffnet?"), tr("Anders als der Zeitplan geht er morgens nicht von selbst auf: Der Schlummermodus fährt zur Zeit zu, die du gleich einstellst, und bleibt zu, bis jemand ihn aufhebt (z. B. durch Öffnen von Hand) – auch wenn andere Modi auffahren würden."), ["latch"]);
     if (schritt === "hitze") {
       const geometrie = e.modi.filter((m) => m.typ === "hitzeschutz" && a.vorlage?.geometrie[m.id])
         .map((m) => `<div class="info-hinweis">🖼 ${tr("<b>Ausrichtung und Verschattungen sind leer</b>, weil jedes Fenster anders liegt. Vorlage: Ausrichtung {wert}. Bitte unten in der Karte „Das Fenster“ prüfen, auch die Fensterbreite.", { wert: a.vorlage.geometrie[m.id].ausrichtung == null ? tr("nicht angegeben") : `${esc(a.vorlage.geometrie[m.id].ausrichtung)}°` })}</div>`).join("");
-      return `<div data-hitze>${this._asModusSchritt("hitzeschutz", tr("Soll bei Hitze und Sonne beschattet werden?"), "", ["helligkeit", "zeiten", "wetter"],
+      return `<div data-hitze>${this._asModusSchritt("hitzeschutz", tr("Soll bei Hitze und Sonne beschattet werden?"), tr("Dafür braucht Shuttermind einen Helligkeitssensor (Lux) und die Außentemperatur; beide gelten für alle Rollläden und werden nur einmal eingetragen (Einstellungen → Reiter „Wetter“). Ohne sie fährt dieser Modus nie."), ["helligkeit", "zeiten", "wetter"],
         `${this._asZentraleFehlt([["lux_entity", tr("Lux-Sensor")], ["aussentemperatur_entity", tr("Außentemperatur")]])}${geometrie}`)}</div>`;
     }
     if (schritt === "wetter") {
-      return this._asModusSchritt("wetterschutz", tr("Soll bei Sturm, Regen, Gewitter oder Hagel geschützt werden?"), "", ["sensoren"],
+      return this._asModusSchritt("wetterschutz", tr("Soll bei Sturm, Regen, Gewitter oder Hagel geschützt werden?"), tr("Dafür braucht es mindestens einen Wettersensor (z. B. Wind, Regen oder eine Warnung); sie gelten für alle Rollläden und werden nur einmal eingetragen (Einstellungen → Reiter „Wetter“). Ohne Sensor löst der Schutz nie aus."), ["sensoren"],
         this._asZentraleFehlt(this._asWetterSensoren()));
     }
     if (schritt === "begrenzer") {
       return `<h3 class="as-frage">${tr("Gibt es etwas, das den Rollladen begrenzen soll?")}</h3>
         <p class="hinweis">${tr("Mehrere sind möglich. Wenn nichts davon passt, einfach „Weiter“.")}</p>
+        <ul class="hinweis"><li>${tr("Mittagsschlaf: hält zu bestimmten Zeiten eine feste Position (z. B. 30 %).")}</li><li>${tr("Haustier / Lüften: begrenzt den Rollladen auf einen Bereich, z. B. nie ganz zu.")}</li><li>${tr("Frost: sperrt automatische Fahrten, solange es friert.")}</li></ul>
+        <p class="hinweis">${tr("Jede Grenze/Sperre kann zusätzlich an eine Bedingung geknüpft werden: eine Entität wie ein Licht, ein Türschloss oder die Anwesenheit. Dann wirkt sie nur, solange die Bedingung erfüllt ist. Du stellst das nach dem Hinzufügen unter „Wann wirkt die Grenze/Sperre?“ ein.")}</p>
         ${this._asMehrfach("begrenzer", `<button data-aktion="as-begrenzer" data-wert="fest">${tr("+ Mittagsschlaf (feste Position)")}</button>
           <button data-aktion="as-begrenzer" data-wert="grenzen">${tr("+ Haustier / Lüften (Grenze)")}</button>
           <button data-aktion="as-begrenzer" data-wert="sperre">${tr("+ Frost (Sperre)")}</button>`)}`;
@@ -4072,29 +4278,32 @@ export class ShuttermindPanel extends HTMLElement {
     if (schritt === "reihenfolge") {
       const modi = e.modi;
       return `<h3 class="as-frage">${tr("In welcher Reihenfolge gelten die Modi?")}</h3>
-        <p class="hinweis">${tr("Oben gewinnt. Die Vorbelegung passt für die meisten Räume.")}</p>
+        <p class="hinweis">${tr("Ein <b>Modus</b> ist eine Regel, die dem Rollladen sagt, was er tun soll (z. B. Zeit, Hitzeschutz, Wetterschutz). Wollen mehrere gleichzeitig etwas, gewinnt der oberste. Die Vorbelegung passt für die meisten Räume; zum Ändern am Griff ⠿ ziehen oder mit ▲▼ verschieben.")}</p>
         ${hitzeVerdeckt(modi) ? hitzeVerdecktWarnung() : ""}
-        ${modi.map((m, n) => {
+        ${modi.length ? `<ol class="reihenfolge" data-reihenfolge>${modi.map((m, n) => {
           const i = e.modi.indexOf(m);
-          return `<div class="zeile-karte as-rang"><span class="rang">${n + 1}</span><b>${esc(m.name)}</b><span class="knoepfe">
-            <button class="klein-knopf" data-aktion="as-tausch" data-i="${i}" data-j="${n > 0 ? e.modi.indexOf(modi[n - 1]) : i}" title="${tr("Nach oben")}" ${n === 0 ? "disabled" : ""}>▲</button>
-            <button class="klein-knopf" data-aktion="as-tausch" data-i="${i}" data-j="${n < modi.length - 1 ? e.modi.indexOf(modi[n + 1]) : i}" title="${tr("Nach unten")}" ${n === modi.length - 1 ? "disabled" : ""}>▼</button></span></div>`;
-        }).join("") || `<p class="hinweis">${tr("Noch keine Modi – der Rollladen bleibt auf der Standardposition.")}</p>`}`;
+          return `<li class="rf-zeile" data-rf="${n}"><span class="rf-griff" data-rf-griff="${n}" data-rf-art="modi" title="${tr("Ziehen zum Verschieben")}" aria-hidden="true">⠿</span>
+            <span class="rf-nr">${n + 1}.</span><span class="rf-name">${esc(m.name)}</span>
+            <button class="klein-knopf" data-aktion="as-tausch" data-i="${i}" data-j="${n > 0 ? e.modi.indexOf(modi[n - 1]) : i}" title="${tr("Nach oben")}" aria-label="${esc(m.name)} ${tr("nach oben")}" ${n === 0 ? "disabled" : ""}>▲</button>
+            <button class="klein-knopf" data-aktion="as-tausch" data-i="${i}" data-j="${n < modi.length - 1 ? e.modi.indexOf(modi[n + 1]) : i}" title="${tr("Nach unten")}" aria-label="${esc(m.name)} ${tr("nach unten")}" ${n === modi.length - 1 ? "disabled" : ""}>▼</button></li>`;
+        }).join("")}</ol>` : `<p class="hinweis">${tr("Noch keine Modi – der Rollladen bleibt auf der Standardposition.")}</p>`}`;
     }
     if (schritt === "pruefen") {
       const d = this._asEndstand();
       const weniger = a.weg === "kopie" ? abgeschwaecht(e, [], a.zuordnung) : [];
-      const fenster = d.kontakte.map((k) => `${k.name}: ${this._anzeigeName(k.entity_id) || k.entity_id}`).join(", ") || tr("kein Kontakt");
+      const fenster = d.kontakte.map((k) => `${k.name}: ${this._anzeigeName(k.entity_id) || k.entity_id}`).join(", ") || tr("kein Fenstersensor eingerichtet");
       return `<h3 class="as-frage">${tr("Passt alles?")}</h3>
-        <dl class="as-liste"><dt>${tr("Name")}</dt><dd>${esc(d.name)}</dd>${d.anzeigename ? `<dt>${tr("Anzeigename")}</dt><dd>${esc(d.anzeigename)}</dd>` : ""}<dt>${tr("Cover")}</dt><dd>${esc(d.cover.entity_id)}</dd>
-          <dt>${tr("Standardposition")}</dt><dd>${esc(proz(d.standardposition))} %</dd>${d.behangtyp === "jalousie" ? `<dt>${tr("Außen oder innen")}</dt><dd>${tr({ aussen: tr("außen (Raffstore)"), innen: tr("innen") }[d.montage] || tr("noch offen"))}</dd><dt>${tr("Lamellen")}</dt><dd>${d.lamellen_leer === "belassen" ? tr("so lassen") : `${tr("Standardwert")} ${esc(d.lamellen_standard)} %`}</dd>` : ""}<dt>${tr("Handbedienung")}</dt><dd>${tr({ befehle: tr("an Befehlen in Home Assistant"), rueckmeldung: tr("an Rückmeldungen des Antriebs") }[d.cover.handbedienung] || tr("noch offen (Antriebstest)"))}</dd><dt>${tr("Fenster")}</dt><dd>${esc(fenster)}</dd></dl>
+        <dl class="as-liste"><dt>${tr("Name")}</dt><dd>${esc(d.name)}</dd>${d.anzeigename ? `<dt>${tr("Anzeigename")}</dt><dd>${esc(d.anzeigename)}</dd>` : ""}<dt>${tr("Cover")}</dt><dd>${esc(this._anzeigeName(d.cover.entity_id) || d.cover.entity_id)} <span class="klein">${esc(d.cover.entity_id)}</span></dd>
+          <dt>${tr("Standardposition")}</dt><dd>${esc(proz(d.standardposition))} %</dd>${d.behangtyp === "jalousie" ? `<dt>${tr("Außen oder innen")}</dt><dd>${tr({ aussen: tr("außen (Raffstore)"), innen: tr("innen") }[d.montage] || tr("noch offen"))}</dd><dt>${tr("Lamellen")}</dt><dd>${d.lamellen_leer === "belassen" ? tr("so lassen") : `${tr("Standardwert")} ${esc(d.lamellen_standard)} %`}</dd>` : ""}<dt>${tr("Bedienung")}</dt><dd>${tr({ befehle: tr("nur über Home Assistant"), rueckmeldung: tr("auch am Antrieb selbst") }[d.cover.handbedienung] || tr("noch offen (Messfahrt)"))}</dd><dt>${tr("Fenster")}</dt><dd>${esc(fenster)}</dd></dl>
+        <p class="label">${tr("Modi – der oberste gewinnt")}</p>
         <ol class="schritte">${d.modi.map((m) => `<li><b>${esc(m.name)}</b>${m.start_an === false ? ` ${tr("(Schalter aus)")}` : ""}: ${esc(this._modusKurzText(m))}</li>`).join("")}</ol>
         ${weniger.length ? `<div class="meldung warn">${esc(tr("Durch „weglassen“ greift jetzt öfter: {was}. Wenn das nicht passt, ordne die Entität zu oder prüfe die Bedingung später im Editor.", { was: weniger.join(", ") }))}</div>` : ""}
-        <div class="info-hinweis">${tr("Der Rollladen startet im <b>Testbetrieb</b>: Es wird gerechnet und angezeigt, aber noch nicht gefahren.")}</div>`;
+        <div class="info-hinweis">${tr("Der Rollladen startet im <b>Probebetrieb</b>: Es wird gerechnet und angezeigt, aber noch nicht gefahren.")}</div>`;
     }
     return `<h3 class="as-frage">${esc(tr("„{name}“ ist angelegt", { name: e.name }))}</h3>
-      <p>${tr("Der Rollladen läuft im Testbetrieb. Als Nächstes kannst du mit dem Antriebstest prüfen lassen, wie der Antrieb meldet (Fahrzeiten, Verzögerung, Handbedienung), oder die Einstellungen durchsehen.")}</p>
-      <div class="as-janein"><button class="primaer" data-aktion="as-fahrzeit">${tr("🔧 Zum Antriebstest")}</button>
+      <p>${tr("Der Rollladen läuft im Probebetrieb. Als Nächstes kannst du mit der Messfahrt prüfen lassen, wie der Antrieb meldet (Fahrzeiten, Verzögerung, Handbedienung), oder die Einstellungen durchsehen. Achtung: Die Messfahrt bewegt den Rollladen wirklich und dauert einige Minuten.")}</p>
+      <p class="hinweis">${tr("💡 Weitere Rollläden gehen schneller: „+ Nächster Rollladen“ und dort „Wie …“ mit diesem Rollladen als Vorlage wählen. Du gehst dieselben Schritte schon ausgefüllt durch und änderst nur Name und Cover.")}</p>
+      <div class="as-janein"><button class="primaer" data-aktion="as-fahrzeit">${tr("🔧 Zur Messfahrt")}</button>
         <button data-aktion="as-weiterer">${tr("+ Nächster Rollladen")}</button><button data-aktion="as-ende">${tr("Zur Übersicht")}</button></div>`;
   }
 
@@ -4112,7 +4321,7 @@ export class ShuttermindPanel extends HTMLElement {
       <section class="karte"><div class="karte-inhalt">${this._asInhalt(a.schritt)}</div></section>
       ${fehler}
       ${unterwegs ? `<div class="as-fuss"><button data-aktion="as-zurueck">${tr("‹ Zurück")}</button>
-        ${a.schritt === "pruefen" ? `<button class="primaer" data-aktion="as-anlegen">${tr("Anlegen")}</button>` : `<button class="primaer" data-aktion="as-weiter">${tr("Weiter ›")}</button>`}</div>` : ""}`;
+        ${a.schritt === "pruefen" ? `${gesetzt(this._entwurf.standardposition) ? "" : `<span class="warn-text">⚠ ${tr("Die Standardposition fehlt – bitte im Schritt „Antrieb“ eintragen.")}</span>`}<button class="primaer" data-aktion="as-anlegen" ${gesetzt(this._entwurf.standardposition) ? "" : "disabled"}>${tr("Anlegen")}</button>` : `<button class="primaer" data-aktion="as-weiter">${tr("Weiter ›")}</button>`}</div>` : ""}`;
   }
 
   // ----- Editor ------------------------------------------------------------------------------------------------------
@@ -4196,7 +4405,7 @@ export class ShuttermindPanel extends HTMLElement {
       ["modi", tr("🧩 Modi ({n})", { n: e.modi.length })],
       ...(this._entwurfId ? [["testen", tr("🔧 Testen")], ["diagnose", tr("🩺 Diagnose")]] : []),
     ]
-      .map(([k, t]) => `<button class="tab ${this._tab === k ? "aktiv" : ""}" data-aktion="tab" data-tab="${k}">${t}</button>`)
+      .map(([k, t]) => `<button class="tab ${this._tab === k ? "aktiv" : ""}" data-aktion="tab" data-tab="${k}" title="${esc(t)}">${reiterInhalt(t)}</button>`)
       .join("");
     const panel = (k, inhalt) => `<div class="tab-inhalt" data-tab-panel="${k}" ${this._tab === k ? "" : "hidden"}>${inhalt}</div>`;
     return `${this._datalisten()}
@@ -4206,9 +4415,10 @@ export class ShuttermindPanel extends HTMLElement {
           ${this._ungespeichert ? `<span class="etikett warn">${tr("ungespeichert")}</span>` : ""}</div>
         <div class="ek-knoepfe"><button data-aktion="abbrechen">${tr("Abbrechen")}</button><button class="primaer" data-aktion="speichern">${tr("Speichern")}</button></div>
       </div>
-      <nav class="tabs">${tabs}</nav>
+      <nav class="tabs tabs-symbole">${tabs}</nav>
       ${fehler}
       ${this._htmlPlausibel()}
+      ${this._htmlFahrverhaltenOffen(e)}
       ${panel("allgemein", this._htmlAllgemein())}
       ${panel("fenster", this._htmlFenster())}
       ${panel("wandschalter", this._htmlWandschalter())}
@@ -4284,6 +4494,11 @@ export class ShuttermindPanel extends HTMLElement {
       return this._auswahl(label, ziel, position ? "position" : wert, optionen, { gesperrt: !frei })
         + (position ? this._feld(tr("Position"), ziel, String(wert).slice(9), { typ: "prozent", min: 0, max: 100 }) : "");
     };
+    // Fährt Shuttermind nicht selbst auf Tastendruck, sind die Aktionen je Taste ohne Wirkung (die Taste pausiert nur die Automatik).
+    const einst = basis.split(".").reduce((o, t) => o?.[t], this._entwurf);
+    const faehrt = einst?.wandschalter_fahren !== false;
+    teile.push(`<fieldset class="abhaengig${faehrt ? "" : " ausgegraut"}" ${faehrt ? "" : "disabled"}>`);
+    if (!faehrt) teile.push(`<p class="hinweis">${tr("Ohne „Shuttermind fährt den Rollladen auf Tastendruck“ pausiert die Taste nur die Automatik; diese Aktionen gelten dann nicht.")}</p>`);
     teile.push(aktion("kurz", zweiArten || !frei ? tr("Kurzer Druck") : tr("Druck")));
     if (zweiArten || !frei) teile.push(aktion("lang", tr("Langer Druck")));
     if (["rast", "wechsel"].includes(typ)) {
@@ -4291,6 +4506,7 @@ export class ShuttermindPanel extends HTMLElement {
         [["ein", tr("Nur „an“ zählt als Druck")], ["aenderung", tr("Jede Änderung zählt als Druck")], ["fahren", tr("Fährt, solange „an“ (Stopp bei „aus“)")]],
         { hinweis: w.betrieb?.[richtung] === "fahren" ? tr("Der Rollladen hält an, sobald der Schalter wieder „aus“ ist.") : "" }));
     }
+    teile.push("</fieldset>");
     if (!frei) teile.push(`<p class="hinweis">${tr("Erst nach dem Anlernen wählbar. Bis dahin zählt jede Meldung als „Auf“ bzw. „Zu“.")}</p>`);
     const langFeld = this._entitaet(tr("Eigene Entität für langen Druck"), pfad(`${richtung}_lang_entity`), eigeneLang, "dl-wand",
       { leerNull: true, hinweis: tr("Nur für Geräte, die den langen Druck als eigene Entität melden.") });
@@ -4441,7 +4657,7 @@ export class ShuttermindPanel extends HTMLElement {
     );
   }
 
-  /** Läuft für diesen Rollladen gerade ein Antriebstest („test“)? */
+  /** Läuft für diesen Rollladen gerade eine Messfahrt („test“)? */
   _testLaeuft(r) {
     const name = r?.daten?.name;
     return this._rollladenEntitaet(r?.id, name, "sensor", "antriebstest")?.attributes?.status === "laeuft" ? "test" : "";
@@ -4506,7 +4722,8 @@ export class ShuttermindPanel extends HTMLElement {
 
   _htmlTesten() {
     const vorschau = this._karte(tr("Vorschau"), "", this._htmlVorschau(), { icon: "🔮" });
-    return this._htmlAntriebstest() + this._nurExperte(this._htmlTestenKarte(), !!this._testMeldung) + vorschau;
+    const einleitung = `<div class="info-hinweis">${tr("Auf dieser Seite: <b>Messfahrt</b> – misst, wie der Antrieb meldet und wie lange er fährt; der Rollladen fährt dabei wirklich. <b>Vorschau</b> – rechnet nur und fährt nicht. Der <b>Probebetrieb</b> (der Rollladen fährt nicht von selbst) ist etwas anderes: ein Schalter am Gerät, in der Karte oder in der Verwaltungs-Karte.")}</div>`;
+    return einleitung + (this._entwurfId ? this._htmlProbebetriebZeile(this._entwurfId) : "") + this._htmlAntriebstest() + this._nurExperte(this._htmlTestenKarte(), !!this._testMeldung) + vorschau;
   }
 
   /** Reiter „Diagnose“: Auffälligkeiten, warum der Rollladen so steht, Stand, Entitäten und Protokoll. */
@@ -4519,7 +4736,7 @@ export class ShuttermindPanel extends HTMLElement {
     return this._htmlDgUebersicht(dg, tr("Was gerade auffällt, wichtigstes zuerst. Mit „Als Text kopieren“ lässt sich alles in eine Nachricht einfügen, z. B. für eine Fehlermeldung."))
       + this._htmlDiagnoseKarte()
       + (b ? this._karte(tr("Rollladen jetzt"), "", this._htmlDgWerte(b.jetzt), { icon: "📍" })
-        + this._karte(tr("Fahrverhalten"), tr("Aus den Einstellungen im Reiter „Allgemein“; Motorschutz und Sprünge aus dem laufenden Betrieb."), this._htmlDgWerte(b.fahrverhalten) + blockaden, { icon: "⚙️" })
+        + this._karte(tr("Antriebswerte"), tr("Aus den Einstellungen im Reiter „Allgemein“; Motorschutz und Sprünge aus dem laufenden Betrieb."), this._htmlDgWerte(b.fahrverhalten) + blockaden, { icon: "⚙️" })
         + this._karte(tr("Beteiligte Entitäten"), tr("Alle Entitäten, die dieser Rollladen benutzt, mit Zustand und wann sie sich zuletzt gemeldet haben."), this._htmlDgEntitaeten(b.entitaeten), { icon: "🔗" }) : "")
       + this._htmlProtokoll();
   }
@@ -4671,7 +4888,7 @@ export class ShuttermindPanel extends HTMLElement {
     return tr("zu {zu} · auf {auf}", { zu: werte(m?.zu), auf: werte(m?.auf) });
   }
 
-  /** Karte „Antriebstest“: Testfahrten, aus denen Shuttermind das Fahrverhalten vorschlägt (auch nur Teile davon). */
+  /** Karte „Messfahrt“: Testfahrten, aus denen Shuttermind die Antriebswerte vorschlägt (auch nur Teile davon). */
   _htmlAntriebstest() {
     const s = this._atSensor();
     const a = s?.attributes || {};
@@ -4720,8 +4937,8 @@ export class ShuttermindPanel extends HTMLElement {
           .map(([w, t]) => `<option value="${w}" ${w === hand ? "selected" : ""}>${esc(tr(t))}</option>`).join("");
         teile.push(`<label class="feld"><span class="label">${tr("Handbedienung")}</span><select data-at="hand">${handOpt}</select><span class="hinweis">${{
           hand: tr("Der Test bittet dich, den Rollladen einmal direkt zu fahren (Wandschalter, Fernbedienung oder App des Herstellers). Daran sieht er, ob Handbedienung gemeldet wird. „Fertig“ erst drücken, wenn er wieder steht."),
-          keine: tr("Nur über Home Assistant bedienbar. Ohne eigene Bedienung kann eine Bewegung ohne Befehl aus Home Assistant nur eine falsche Meldung sein: Vorschlag „Befehlen in Home Assistant“. Wandschalter und Karten in Home Assistant zählen weiter."),
-          aus: tr("„Handbedienung erkennen an“ bleibt offen; dann bitte selbst einstellen."),
+          keine: tr("Nur über Home Assistant bedienbar. Ohne eigene Bedienung kann eine Bewegung ohne Befehl aus Home Assistant nur eine falsche Meldung sein: Vorschlag „Nur über Home Assistant“. Wandschalter und Karten in Home Assistant zählen weiter."),
+          aus: tr("„Wie wird dieser Rollladen bedient?“ bleibt offen; dann bitte selbst einstellen."),
         }[hand]}</span></label>`);
       }
       if (umfang === "komplett" || umfang === "spruenge") {
@@ -4734,17 +4951,17 @@ export class ShuttermindPanel extends HTMLElement {
       const fahrzeit = Math.max(Number(e?.cover?.fahrzeit_zu_s) || 0, Number(e?.cover?.fahrzeit_auf_s) || 0) || null;
       const dauer = atDauerMin({ umfang, durchlaeufe, pause_s: pause, fremd: fremdAn, fahrzeit_s: fahrzeit });
       inhalt += `${teile.join("")}
-        <p><button class="primaer" data-aktion="at-start">${tr("Antriebstest starten")}</button> <span class="klein">${dauer === 1 ? tr("Dauer etwa 1 Minute.") : tr("Dauer etwa {n} Minuten.", { n: dauer })}</span></p>`;
+        <p><button class="primaer" data-aktion="at-start">${tr("Messfahrt starten")}</button> <span class="klein">${dauer === 1 ? tr("Dauer etwa 1 Minute.") : tr("Dauer etwa {n} Minuten.", { n: dauer })}</span></p>`;
       const gespeichert = gesetzt(e?.cover?.fahrzeit_auf_s) || gesetzt(e?.cover?.fahrzeit_zu_s);
       if (gespeichert) {
-        inhalt += `<p><button class="gefahr klein-knopf" data-aktion="at-fahrzeiten-leeren">${tr("Fahrzeiten zurücksetzen")}</button>
+        inhalt += `<p style="margin-top:16px"><button class="gefahr klein-knopf" data-aktion="at-fahrzeiten-leeren">${tr("Fahrzeiten zurücksetzen")}</button>
           <span class="klein">${tr("Gespeichert: auf {auf} s, zu {zu} s. Löscht beide Fahrzeiten.", { auf: esc(e.cover.fahrzeit_auf_s ?? "–"), zu: esc(e.cover.fahrzeit_zu_s ?? "–") })}</span></p>`;
       }
     }
     return this._karte(
-      tr("Antriebstest"),
-      tr("Testfahrten, bei denen Shuttermind jede Meldung des Antriebs aufzeichnet. Daraus schlägt es das Fahrverhalten vor: Meldet „öffnet/schließt“, Verzögerung der Rückmeldung, Fahrzeiten, Position anfahrbar, Stopp möglich und woran Handbedienung erkannt wird. Du kannst alles auf einmal oder nur einen Teil messen; übernommen wird nur, was du auswählst."),
-      `<p class="warn-text">⚠ <b>${tr("Der Rollladen fährt wirklich")}</b> ${tr("– auch im Testbetrieb. Die Automatik pausiert währenddessen. Der Rollladen muss vorher gespeichert sein.")}</p>${fehler}${inhalt}`,
+      tr("Messfahrt"),
+      tr("Testfahrten, bei denen Shuttermind jede Meldung des Antriebs aufzeichnet. Daraus schlägt es die Antriebswerte vor: Meldet „öffnet/schließt“, Verzögerung der Rückmeldung, Fahrzeiten, Position anfahrbar, Stopp möglich und woran Handbedienung erkannt wird. Du kannst alles auf einmal oder nur einen Teil messen; übernommen wird nur, was du auswählst."),
+      `<p class="warn-text">⚠ <b>${tr("Der Rollladen fährt wirklich")}</b> ${tr("– auch im Probebetrieb. Die Automatik pausiert währenddessen. Der Rollladen muss vorher gespeichert sein.")}</p>${fehler}${inhalt}`,
       { icon: "🔧" },
     );
   }
@@ -4846,7 +5063,7 @@ export class ShuttermindPanel extends HTMLElement {
     this._zeichne();
   }
 
-  /** Eingaben der Karte „Antriebstest“ vor dem Start. */
+  /** Eingaben der Karte „Messfahrt“ vor dem Start. */
   _atGeaendert(el) {
     const feld = el.getAttribute("data-at");
     if (feld === "fremd") {
@@ -4863,7 +5080,7 @@ export class ShuttermindPanel extends HTMLElement {
     this._zeichne();
   }
 
-  /** Gewählte Vorschläge des letzten Antriebstests in den Entwurf übernehmen (gespeichert wird mit „Speichern“). */
+  /** Gewählte Vorschläge der letzten Messfahrt in den Entwurf übernehmen (gespeichert wird mit „Speichern“). */
   _atUebernehmen() {
     const a = this._atSensor()?.attributes;
     const vorschlaege = a?.ergebnis?.vorschlaege || [];
@@ -4876,7 +5093,7 @@ export class ShuttermindPanel extends HTMLElement {
     if (gewaehlt.length) {
       this._ungespeichert = true;
       this._atUebernommen = a.zeit;
-      this._meldung = tr("Vorschläge des Antriebstests übernommen – bitte speichern.");
+      this._meldung = tr("Vorschläge der Messfahrt übernommen – bitte speichern.");
     }
     this._zeichne();
   }
@@ -4899,7 +5116,7 @@ export class ShuttermindPanel extends HTMLElement {
     const fenster = fensterSensor?.state;
     const flaggen = [
       a.automatik === false ? `<span class="chip chip-warn">${tr("Automatik aus")}</span>` : `<span class="chip">${tr("Automatik an")}</span>`,
-      a.testbetrieb ? `<span class="chip chip-warn">${tr("Testbetrieb (fährt nicht)")}</span>` : "",
+      a.testbetrieb ? `<span class="chip chip-warn">${tr("Probebetrieb (fährt nicht)")}</span>` : "",
       a.manuell_bis ? `<span class="chip chip-warn">${tr("Handbedienung bis {zeit}", { zeit: esc(uhr(a.manuell_bis)) })}</span>` : "",
       a.gesperrt_bis ? `<span class="chip chip-warn">${tr("Fahrbefehle gesperrt bis {zeit}", { zeit: esc(uhr(a.gesperrt_bis)) })}</span>` : "",
       a.sperre_blockiert ? `<span class="chip chip-warn">${esc(a.sperre_blockiert)}</span>` : "",
@@ -4943,12 +5160,12 @@ export class ShuttermindPanel extends HTMLElement {
     const festhalten = this._karte(
       tr("Modus festhalten"),
       tr("Einen Modus von Hand festhalten, um Positionen und Verhalten auszuprobieren, ohne auf Zeiten zu warten."),
-      `<p class="warn-text">⚠ <b>${tr("Der Rollladen fährt wirklich")}</b> ${tr("(außer im Testbetrieb). Ein festgehaltener Modus endet <b>automatisch nach 30 Minuten</b>, beim Zurücksetzen oder mit „Test beenden“.")}</p>
+      `<p class="warn-text">⚠ <b>${tr("Der Rollladen fährt wirklich")}</b> ${tr("(außer im Probebetrieb). Ein festgehaltener Modus endet <b>automatisch nach 30 Minuten</b>, beim Zurücksetzen oder mit „Test beenden“.")}</p>
        <p class="hinweis">${tr("Es gilt der zuletzt <b>gespeicherte</b> Stand des Rollladens")}${this._ungespeichert ? ` ${tr("– du hast ungespeicherte Änderungen")}` : ""}.</p>
        ${meldung}
        <div class="feld"><label>${tr("Modus festhalten")}</label>
          <select data-test="modus">${optionen}</select>
-         <div class="hinweis">${tr("Der Modus gilt unabhängig von Zeiten und Bedingungen als aktiv und liefert seine Position. Fenster-Verhalten, Begrenzer und Sperren wirken weiter.")}</div></div>
+         <div class="hinweis">${tr("Der Modus gilt unabhängig von Zeiten und Bedingungen als aktiv und liefert seine Position. Fenster-Verhalten, Grenze/Sperre und Sperren wirken weiter.")}</div></div>
        <div class="feld"><label>${tr("Position überschreiben (optional)")}</label>
          <span class="mit-einheit"><input type="number" min="0" max="100" data-test="position" placeholder="${tr("leer = Position des Modus")}" value="${this._testPosition ?? ""}"><span class="einheit">%</span></span></div>
        <p><button class="primaer" data-aktion="test-modus">${tr("Modus festhalten (30 Min.)")}</button>
@@ -4989,7 +5206,7 @@ export class ShuttermindPanel extends HTMLElement {
           <table class="verlauf-tabelle"><thead><tr><th>${tr("ab")}</th><th>${tr("Position")}</th><th>${tr("Modus")}</th><th>${tr("Grund")}</th></tr></thead><tbody>${verlauf}</tbody></table></details>`;
     }
     return `<h4 class="zwischen">${tr("Was gilt zu einer anderen Uhrzeit?")}</h4>
-      <p class="hinweis">${tr("Nur Rechnen – es wird nichts gefahren und nichts gespeichert. Gerechnet wird mit den gespeicherten Einstellungen und dem aktuellen Stand (Schalter, Schlummermodus, Pausen). Hitzeschutz und künftige Zeitpunkte „Nach der Helligkeit“ hängen von Sensorwerten ab und werden nicht vorhergesagt; Bedingungen (Alternative Position, Begrenzer) gelten so wie zuletzt ausgewertet.")}</p>
+      <p class="hinweis">${tr("Nur Rechnen – es wird nichts gefahren und nichts gespeichert. Gerechnet wird mit den gespeicherten Einstellungen und dem aktuellen Stand (Schalter, Schlummermodus, Pausen). Hitzeschutz und künftige Zeitpunkte „Nach der Helligkeit“ hängen von Sensorwerten ab und werden nicht vorhergesagt; Bedingungen (Alternative Position, Grenze/Sperre) gelten so wie zuletzt ausgewertet.")}</p>
       <div class="raster">
         <label class="feld"><span class="label">${tr("Datum")}</span><input type="date" data-test="datum" value="${esc(datum)}"></label>
         <label class="feld"><span class="label">${tr("Uhrzeit")}</span><input type="time" data-test="uhrzeit" value="${esc(zeit)}"></label>
@@ -5046,7 +5263,7 @@ export class ShuttermindPanel extends HTMLElement {
   // ----- Tab Allgemein -------------------------------------------------------------------------------------------------
 
   _htmlHandbedienung(e) {
-    return this._auswahl(tr("Handbedienung erkennen an"), "cover.handbedienung", e.cover.handbedienung, [["", tr("– noch offen (Antriebstest) –")], ["rueckmeldung", tr("Rückmeldungen des Antriebs")], ["befehle", tr("Befehlen in Home Assistant")]], { hinweis: tr("Wird mit dem Antriebstest ermittelt. „Rückmeldungen“: Jede Bewegung ohne Befehl von Shuttermind zählt, auch Fernbedienung und Hersteller-App. Kann bei Festfrieren oder Hindernis fälschlich anschlagen. „Befehlen in Home Assistant“: Nur Karten, Gruppen, Wandschalter und Befehle in Home Assistant zählen; für Antriebe, die falsch oder spät melden.") });
+    return this._auswahl(tr("Wie wird dieser Rollladen bedient?"), "cover.handbedienung", e.cover.handbedienung, [["", tr("– noch offen (Messfahrt) –")], ["rueckmeldung", tr("Auch am Antrieb selbst")], ["befehle", tr("Nur über Home Assistant")]], { hinweis: tr("Im Zweifel die Auswahl so lassen: Die Messfahrt findet es später heraus. „Nur über Home Assistant“: Der Rollladen wird nur über Karten, Gruppen, Wandschalter, Automationen und Home Assistant gesteuert. „Auch am Antrieb selbst“: Der Rollladen hat eigene Bedienmöglichkeiten (Funkfernbedienung, Taster am Motor, Hersteller-App); jede Bewegung ohne Befehl von Shuttermind zählt als Handbedienung und kann bei Festfrieren oder Hindernis fälschlich anschlagen. Die Messfahrt kann das später ermitteln.") });
   }
 
   /** Fein-Einstellungen zum Fahren (Editor und Assistent). ``handbedienung``: die Auswahl, falls sie mit hinein soll. */
@@ -5057,16 +5274,21 @@ export class ShuttermindPanel extends HTMLElement {
     const pflichtText = ohneStatus ? ` ${tr("Pflicht, weil der Antrieb nicht „öffnet/schließt“ meldet.")}` : "";
     const neustart = `${this._nurExperte(this._feld(tr("Wartezeit nach HA-Start"), "start_wartezeit_s", e.start_wartezeit_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), hinweis: tr("Nach einem Neustart von Home Assistant fahren Automatik und Wandschalter erst nach dieser Zeit, damit alle Sensoren verfügbar sind. Nach dem Speichern oder Neuladen gilt sie nicht.") }), abweichend(e.start_wartezeit_s, 60))}
         ${this._nurExperte(this._feld(tr("Positionskorrektur nach Neustart ab"), "neustart_korrektur_prozent", e.neustart_korrektur_prozent, { typ: "prozent", min: 0, max: 100, hinweis: tr("Steht der Rollladen nach dem Neustart um mehr als so viele Prozent anders als zuletzt gefahren (Stromausfall, falscher Zustand des Antriebs, von Hand verstellt), fährt die Automatik ihn neu auf das berechnete Ziel. 100 = aus. Ohne Positionsmeldung des Antriebs wird nichts korrigiert.") }), abweichend(e.neustart_korrektur_prozent, 8))}`.trim();
-    return `${this._fahigkeitenInfo(e)}${this._htmlFahrverhaltenOffen(e)}
-      <h4 class="zwischen">📡 ${tr("Antrieb und Rückmeldung")}</h4>
-      <div class="raster">
-        ${this._auswahl(tr("Position anfahrbar"), "cover.position", e.cover.position, f, { hinweis: tr("Kann der Antrieb beliebige Prozentwerte anfahren? Bei „nein“ sind Zwischenwerte (z. B. 30 %) nicht erlaubt. Wird mit dem Antriebstest ermittelt.") })}
-        ${this._auswahl(tr("Stopp möglich"), "cover.stopp", e.cover.stopp, f, { hinweis: tr("Hält der Antrieb auf „Stopp“ wirklich an? Der Antriebstest hält ihn dazu beim Zufahren an.") })}
+    const antrieb = `<div class="raster">
+        ${this._auswahl(tr("Position anfahrbar"), "cover.position", e.cover.position, f, { hinweis: tr("Kann der Antrieb beliebige Prozentwerte anfahren? Bei „nein“ sind Zwischenwerte (z. B. 30 %) nicht erlaubt. Wird mit der Messfahrt ermittelt.") })}
+        ${this._auswahl(tr("Stopp möglich"), "cover.stopp", e.cover.stopp, f, { hinweis: tr("Hält der Antrieb auf „Stopp“ wirklich an? Die Messfahrt hält ihn dazu beim Zufahren an.") })}
         ${this._auswahl(tr("Meldet „öffnet/schließt“"), "cover.fahrstatus", e.cover.fahrstatus, f, { hinweis: tr("Meldet der Antrieb „öffnet/schließt“? Wenn nicht, nimmt Shuttermind nach einem Fahrbefehl für die Fahrzeit unten eine Fahrt an (Anzeige, Stopp, Positionskontrolle); dann sind Fahrzeiten und Verzögerung Pflicht.") })}
         ${handbedienung}
         ${this._feld(pflicht(tr("Verzögerung der Rückmeldung")), "cover.meldeverzoegerung_s", e.cover.meldeverzoegerung_s, { typ: "zahl", min: 0, max: 300, einheit: tr("Sek."), klasse: ohneStatus ? "pflicht" : "", hinweis: `${tr("Für Antriebe, deren Position nur in Abständen abgefragt wird (z. B. FRITZ!Box alle 30 Sekunden): So lange kommt die Rückmeldung später. Shuttermind rechnet Meldungen dann so lange länger zur eigenen Fahrt (statt Handbedienung) und prüft das Ziel entsprechend später. 0 = Rückmeldung sofort.")}${pflichtText}` })}
         <div class="feld-haken">${this._haken(tr(e.behangtyp === "markise" ? "Richtung invertiert (0 % = ausgefahren)" : "Richtung invertiert (0 % = offen)"), "cover.invertiert", e.cover.invertiert, tr(e.behangtyp === "markise" ? "Nur für Antriebe, bei denen 0 % „ausgefahren“ bedeutet. Shuttermind rechnet dann um." : "Nur für Antriebe, bei denen 0 % „offen“ bedeutet. Shuttermind rechnet dann um."))}</div>
-      </div>
+      </div>`;
+    // ohne Expertenmodus eingeklappt, sobald die Antriebswerte bekannt sind (die Messfahrt ermittelt es)
+    const antriebOffen = fahrverhaltenOffen(e.cover).length > 0 || ohneStatus;
+    const antriebBlock = this._experte()
+      ? `<h4 class="zwischen">📡 ${tr("Antrieb und Rückmeldung")}</h4>${antrieb}`
+      : `<details class="fein-details" data-abschnitt="fv-antrieb" ${(this._offen["fv-antrieb"] ?? antriebOffen) ? "open" : ""}><summary>📡 ${tr("Antrieb und Rückmeldung")} <span class="klein">${tr("(normalerweise ermittelt die Messfahrt das)")}</span></summary>${antrieb}</details>`;
+    return `${this._fahigkeitenInfo(e)}
+      ${antriebBlock}
       <h4 class="zwischen">⏱️ ${tr("Fahrzeiten")}</h4>
       <div class="raster">
         ${this._feld(pflicht(tr("Fahrzeit auf")), "cover.fahrzeit_auf_s", e.cover.fahrzeit_auf_s, { typ: "zahl", min: 1, max: 600, einheit: tr("Sek."), klasse: ohneStatus ? "pflicht" : "", hinweis: `${tr("So lange braucht der Rollladen von ganz zu bis ganz auf. Bei Teilfahrten wird anteilig gerechnet.")}${pflichtText}` })}
@@ -5078,7 +5300,8 @@ export class ShuttermindPanel extends HTMLElement {
         ${this._nurExperte(this._feld(tr("Pause zwischen Fahrten (Standard)"), "mindest_abstand_s", e.mindest_abstand_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), hinweis: tr("Standard für automatische Fahrbefehle dieses Rollladens. Jeder Modus kann einen eigenen Wert festlegen; sonst gilt dieser.") }), abweichend(e.mindest_abstand_s, 5))}
         ${this._feld(tr("Motorschutz: Fahrzeit je Stunde"), "motorschutz_min", e.motorschutz_min, { typ: "zahl", min: 0, max: 60, einheit: tr("Min."), hinweis: tr("Höchstens so lange fährt die Automatik pro Stunde, danach wartet sie. Nie gebremst: Bedienung von Hand, Wetterschutz, Alarm und Öffnen bei offenem Fenster. Ohne gemessene Fahrzeit zählen 45 Sekunden für den ganzen Weg. 0 = aus.") })}
       </div>
-      ${neustart ? `<h4 class="zwischen">🔄 ${tr("Nach einem Neustart")}</h4><div class="raster">${neustart}</div>` : ""}`;
+      ${neustart ? `<h4 class="zwischen">🔄 ${tr("Nach einem Neustart")}</h4><div class="raster">${neustart}</div>` : ""}
+      ${this._expertenTipp()}`;
   }
 
   /** Ohne Wetterschutz reagiert Shuttermind nicht auf Unwetter; ob nötig, entscheidet der Mensch (Antriebe mit eigenem Schutz). */
@@ -5123,31 +5346,31 @@ export class ShuttermindPanel extends HTMLElement {
 
   _htmlAllgemein() {
     const e = this._entwurf;
-    // Der Haken „im Testbetrieb starten“ ist nur der Startwert: bei einem vorhandenen Rollladen gilt der Schalter
-    const testHinweis = this._entwurfId ? `<p class="hinweis">🔧 ${tr("Testbetrieb schaltest du am Gerät, in der Karte oder in der Admin-Karte.")}</p>` : "";
+    // Der Haken „im Probebetrieb starten“ ist nur der Startwert: bei einem vorhandenen Rollladen gilt der Schalter
+    const testHinweis = this._entwurfId ? this._htmlProbebetriebZeile(this._entwurfId) : "";
     const rolladen = this._karte(
       tr("Rollladen"), tr("Wie heißt der Rollladen, und welche Entität in Home Assistant soll Shuttermind steuern?"),
       `<div class="raster">
         ${this._feld(tr("Name"), "name", e.name, { hinweis: tr("Erscheint als Gerätename und in den Entitäten (z. B. „Büro OG“).") })}
-        ${this._feld(tr("Anzeigename in den Karten"), "anzeigename", e.anzeigename, { hinweis: tr("Leer = wie „Name“. Gilt nur in den Karten; Gerät, Entitäten und Panel behalten den Namen.") })}
-        ${this._entitaet(tr("Rollladen (Cover)"), "cover.entity_id", e.cover.entity_id, "dl-cover", { hinweis: tr("Die cover-Entität des Rollladens, die auf-, zu- und auf Position gefahren wird.") })}
+        ${this._feld(tr("Anzeigename in den Karten"), "anzeigename", e.anzeigename, { placeholder: e.name || "", hinweis: tr("Leer = wie „Name“. Gilt nur in den Karten; Gerät, Entitäten und Panel behalten den Namen.") })}
+        ${this._entitaet(tr("Rollladen (Cover)"), "cover.entity_id", e.cover.entity_id, "dl-cover", { hinweis: tr("Der Rollladen, wie Home Assistant ihn kennt (eine „Entität“ mit dem Namen cover.…). Shuttermind fährt ihn auf, zu und auf Position.") })}
         ${this._feld(tr("Standardposition"), "standardposition", e.standardposition, { typ: "prozent", min: 0, max: 100, hinweis: tr("Hierhin fährt der Rollladen, wenn kein Modus etwas will (z. B. morgens nach dem Zufahren). 100 % = ganz offen. Gilt nur, wenn der Automatik-Schalter an ist.") })}
       </div>
       ${this._htmlBehang(e)}
       ${this._htmlCoverWechsel(e)}
       ${this._htmlWetterHinweis(e)}
       <h4 class="zwischen">🔒 ${tr("Sperre")} <span class="klein">${tr("(optional)")}</span></h4>
-      <p class="hinweis">${tr("Eine Entität, die das automatische Fahren stoppt.")}</p>
-      <div class="raster">${this._entitaet(tr("Sperr-Entität"), "sperr_entity", e.sperr_entity, "dl-kontakt", { leerNull: true, hinweis: tr("Solange sie „on“ ist, fährt Shuttermind diesen Rollladen nicht automatisch (z. B. Schalter „Fenster putzen“). Danach wird nachgeholt. Nur eine Richtung sperren oder mit Bedingung: Modus „Begrenzer“, Art „Sperre“.") })}</div>
+      <p class="hinweis">${tr("Ein Schalter oder Sensor aus Home Assistant (eine „Entität“), der das automatische Fahren stoppt.")}</p>
+      <div class="raster">${this._entitaet(tr("Sperr-Entität"), "sperr_entity", e.sperr_entity, "dl-kontakt", { leerNull: true, hinweis: tr("Solange sie „on“ ist, fährt Shuttermind diesen Rollladen nicht automatisch (z. B. Schalter „Fenster putzen“). Danach wird nachgeholt. Nur eine Richtung sperren oder mit Bedingung: Modus „Grenze/Sperre“, Art „Sperre“.") })}</div>
       ${testHinweis}`,
       { icon: "🏠" },
     );
     const test = `<section class="karte info-box">
-      <header><h3><span class="icon">🔧</span>${tr("Testbetrieb")}</h3></header><div class="karte-inhalt">
-      ${this._haken(tr("Neuen Rollladen im Testbetrieb starten"), "testbetrieb", e.testbetrieb, tr("Solange der Testbetrieb an ist, berechnet Shuttermind alles und zeigt es im Status an, schickt aber KEINE Fahrbefehle. Ideal zum Prüfen, bevor es ernst wird. Das ist nur der Startwert für einen neuen Rollladen: Bei einem schon laufenden Rollladen wirkt eine Änderung hier nicht (auch nicht nach einem Neustart). Dafür gilt der Schalter „Testbetrieb“ am Gerät, in der Karte oder in der Admin-Karte."))}
+      <header><h3><span class="icon">🔧</span>${tr("Probebetrieb")}</h3></header><div class="karte-inhalt">
+      ${this._haken(tr("Neuen Rollladen im Probebetrieb starten"), "testbetrieb", e.testbetrieb, tr("Solange der Probebetrieb an ist, berechnet Shuttermind alles und zeigt es im Status an, schickt aber KEINE Fahrbefehle. Ideal zum Prüfen, bevor es ernst wird. Das ist nur der Startwert für einen neuen Rollladen: Bei einem schon laufenden Rollladen wirkt eine Änderung hier nicht (auch nicht nach einem Neustart). Dafür gilt der Schalter „Probebetrieb“ am Gerät, in der Karte oder in der Verwaltungs-Karte."))}
       </div></section>`;
     const fahren = this._karte(
-      tr("Fahrverhalten"), tr("Fein-Einstellungen dafür, wie und wann Befehle an den Rollladen gehen. Die Vorgaben passen für die meisten Antriebe."),
+      tr("Antriebswerte"), tr("Fein-Einstellungen dafür, wie und wann Befehle an den Rollladen gehen. Die Vorgaben passen für die meisten Antriebe."),
       this._htmlFahrFelder(e, this._htmlHandbedienung(e)),
       { icon: "⚙️" },
     );
@@ -5228,10 +5451,10 @@ export class ShuttermindPanel extends HTMLElement {
       );
     const sicherheit = !e.kontakte.length && !e.fensterzustaende.length ? "" : `<h4 class="zwischen">🛡️ ${tr("Auch bei ausgeschalteter Automatik")}</h4>
       <p class="hinweis">${tr("Ist der Automatik-Schalter aus, sind die Modi stumm. Mit diesem Haken wirkt die Fenster-Einstellung trotzdem (z. B. eine offene Balkontür fährt immer auf 100 %).")}</p>
-      ${this._haken(tr("Fenster-Einstellung gilt auch bei ausgeschalteter Automatik"), "fenster_bei_automatik_aus", e.fenster_bei_automatik_aus, tr("Feste Position fährt, Mindestposition begrenzt. Aus: bei ausgeschalteter Automatik bewegt sich nichts."))}`;
+      ${this._haken(tr("Fenster-Einstellung gilt auch bei ausgeschalteter Automatik"), "fenster_bei_automatik_aus", e.fenster_bei_automatik_aus, tr("An: Die Fenster-Einstellung wirkt auch bei ausgeschalteter Automatik (feste Position wird gefahren, Mindestposition eingehalten). Aus: bei ausgeschalteter Automatik bewegt sich nichts."))}`;
     const verhalten = this._karte(
       tr("Verhalten"), tr("Wann ein Fenster als offen oder geschlossen gilt und ob es auch ohne Automatik wirkt."),
-      `<h4 class="zwischen">⏱️ ${tr("Entprellung")}</h4>
+      `<h4 class="zwischen">⏱️ ${tr("Wartezeit gegen Doppelmeldungen")}</h4>
       <p class="hinweis">${tr("Verhindert, dass kurzes Kippen oder Wackeln sofort den Rollladen bewegt.")}</p>
       <div class="raster">
         ${this._feld(tr("Fenster gilt als offen nach"), "fenster_entprellung_offen_s", e.fenster_entprellung_offen_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), hinweis: tr("Der Sensor muss so lange „offen“ melden, bevor der Zustand wechselt (0 = sofort).") })}
@@ -5241,7 +5464,13 @@ export class ShuttermindPanel extends HTMLElement {
       { icon: "⚙️" },
     );
 
-    return `<div class="stapel">${kontakteKarte}${standardKarte}${zustaendeKarte}${verhalten}</div>`;
+    // Einfacher Modus ohne eigene Zustände: die Zustände sind eingeklappt, der Hinweis bleibt sichtbar
+    const einklappen = !this._experte() && !e.fensterzustaende.length && e.kontakte.length;
+    const zustaende2 = einklappen
+      ? `<div class="info-hinweis">${tr("Ohne eigene Fensterzustände gilt das Fenster als offen, sobald irgendein Sensor „offen“ oder „gekippt“ meldet. Mit eigenen Zuständen gilt es als geschlossen, wenn keiner davon zutrifft; ein Zustand ohne Bedingung trifft nie zu.")}</div>
+        <details class="fein-details" data-abschnitt="fz-eigene" ${this._offen["fz-eigene"] ? "open" : ""}><summary>🚪 ${tr("Eigene Fensterzustände festlegen")} <span class="klein">${tr("(optional, z. B. „Gekippt“ anders behandeln)")}</span></summary>${zustaendeKarte}</details>`
+      : zustaendeKarte;
+    return `<div class="stapel">${kontakteKarte}${standardKarte}${zustaende2}${verhalten}</div>`;
   }
 
   // ----- Tab Modi --------------------------------------------------------------------------------------------------------------
@@ -5293,7 +5522,7 @@ export class ShuttermindPanel extends HTMLElement {
             <div class="klein">${esc(this._regelKurz(regelAngepasst(x.regel, a)))}${sperre ? ` · ${tr("wirkt unabhängig vom Platz")}` : ""}${angepasst ? ` · <b>${tr("angepasst")}: ${esc(angepasst)}</b>` : ""}</div>${doppelt}
             <label class="haken schalter-klein"><input type="checkbox" data-gr="aus" data-mid="${esc(x.mid)}" ${x.aus ? "" : "checked"}><span class="label">${tr("gilt hier")}</span></label>${felder}</div>
           <span class="knoepfe">${pfeile(p)}
-            ${vorlage ? `<button class="klein-knopf" data-aktion="gr-anpassen" data-mid="${esc(x.mid)}" aria-expanded="${Boolean(offen)}">${offen ? tr("Fertig") : tr("Anpassen")}</button>` : ""}
+            ${vorlage ? `<button class="klein-knopf" data-aktion="gr-anpassen" data-mid="${esc(x.mid)}" aria-expanded="${Boolean(offen)}" ${x.aus ? "disabled" : ""}>${offen ? tr("Fertig") : tr("Anpassen")}</button>` : ""}
             <button class="klein-knopf" data-aktion="gruppe-aus-rollladen" data-id="${esc(x.gruppe.id)}" data-regel="${esc(x.regel.id)}" title="${tr("In der Gruppe bearbeiten")}">${tr("Gruppe öffnen")}</button></span></div>`;
         }
         const m = x.modus;
@@ -5308,7 +5537,7 @@ export class ShuttermindPanel extends HTMLElement {
       .join("");
     const liste = this._karte(
       tr("Reihenfolge der Modi"),
-      `${tr("Die Reihenfolge ist die Priorität: Wollen mehrere Modi gleichzeitig etwas, gewinnt der oberste. Wollen alle Modi nichts (oder pausieren sie bei offenem Fenster), gilt die Standardposition. Begrenzer wirken zusätzlich als Mindest-/Höchstgrenze.")}${reihe.some((x) => x.art === "regel") ? ` ${tr("Violett: Regeln aus Gruppen – frei verschiebbar, über „gilt hier“ nur für diesen Rollladen abschaltbar. Über „Manuell“ gilt eine Regel auch gegen deine Hand.")}` : ""}`,
+      `${tr("Die Reihenfolge ist die Priorität: Wollen mehrere Modi gleichzeitig etwas, gewinnt der oberste. Wollen alle Modi nichts (oder pausieren sie bei offenem Fenster), gilt die Standardposition. Grenzen/Sperren wirken zusätzlich als Mindest-/Höchstgrenze.")}${reihe.some((x) => x.art === "regel") ? ` ${tr("Violett: Regeln aus Gruppen – sie sind Teil dieser Liste, also zählt auch hier die Reihenfolge. Frei verschiebbar, über „gilt hier“ nur für diesen Rollladen abschaltbar; geändert wird die Regel selbst in der Gruppe und wirkt dann für alle Mitglieder. Über „Manuell“ gilt eine Regel auch gegen deine Hand.")}` : ""}`,
       `${hitzeVerdeckt(e.modi) ? hitzeVerdecktWarnung() : ""}${zeilen || `<p class="hinweis">${tr("Noch keine Modi. Ohne Modus gilt nur die Standardposition.")}</p>`}
        <div class="zeile-karte schwach"><span class="rang">⇣</span><div class="mz-text"><b>🏠 ${tr("Standardposition")} ${esc(proz(this._entwurf.standardposition))} %</b><div class="klein">${tr("Gilt, wenn kein Modus etwas will oder alle pausieren (nur bei Automatik an).")}</div></div></div>`,
       { icon: "☰" },
@@ -5325,7 +5554,7 @@ export class ShuttermindPanel extends HTMLElement {
     return `<div class="stapel">${liste}${neu}</div>`;
   }
 
-  /** Symbol und Farbe: frei wählbar nur bei Begrenzer und Sonderzeitraum, sonst fest. */
+  /** Symbol und Farbe: frei wählbar nur bei Grenze/Sperre und Sonderzeitraum, sonst fest. */
   _htmlSymbolWahl(basis, m) {
     const info = this._info || {};
     const standard = info.modus_symbole?.[m.typ];
@@ -5353,7 +5582,16 @@ export class ShuttermindPanel extends HTMLElement {
     const info = this._info;
     try {
       if (m.typ === "zeit") {
-        const parts = ["winter", "sommer"].filter((k) => m.einstellungen.plaene[k].aktiv).map((k) => tr("{plan}: zu ab {zeit} Uhr auf {position} %", { plan: tr(k === "winter" ? tr("Winter") : tr("Sommer")), zeit: zeitpunktHeute(info, m.einstellungen.plaene[k].zufahren.zeitpunkt) || "–", position: proz(m.einstellungen.plaene[k].zufahren.position) }));
+        const standard = proz(this._entwurf?.standardposition);
+        const wannText = (zp) => { const h = zeitpunktHeute(info, zp); return h ? tr("{zeit} Uhr", { zeit: h }) : zeitpunktText(info, zp); };
+        const parts = ["winter", "sommer"].filter((k) => planVon(m.einstellungen, k).aktiv).map((k) => {
+          const pl = planVon(m.einstellungen, k);
+          const zu = tr("{plan}: zufahren ab {zeit} Uhr auf {position} %", { plan: tr(k === "winter" ? tr("Winter") : tr("Sommer")), zeit: zeitpunktHeute(info, pl.zufahren.zeitpunkt) || "–", position: proz(pl.zufahren.position) });
+          const auf = pl.auffahren.aktiv
+            ? tr(", ab {wann} wieder auf {position} %", { wann: wannText(pl.auffahren.zeitpunkt), position: proz(pl.auffahren.position) })
+            : tr(", ab {wann} Standardposition ({standard} %)", { wann: wannText(pl.auffahren.zeitpunkt), standard });
+          return zu + auf;
+        });
         return parts.join(" · ") || tr("Beide Pläne ausgeschaltet");
       }
       if (m.typ === "sonderzeitraum") return sonderText(info, m.einstellungen, info?.termine);
@@ -5373,7 +5611,7 @@ export class ShuttermindPanel extends HTMLElement {
     let zusammenfassung = "";
     if (m.typ === "zeit") {
       unter = this._htmlZeit(i, m);
-      zusammenfassung = ["winter", "sommer"].map((k) => `<div><b>${k === "winter" ? tr("Winter") : tr("Sommer")}:</b> ${esc(planText(this._info, k, m.einstellungen.plaene[k]))}</div>`).join("");
+      zusammenfassung = ["winter", "sommer"].map((k) => `<div><b>${k === "winter" ? tr("Winter") : tr("Sommer")}:</b> ${esc(planText(this._info, k, planVon(m.einstellungen, k)))}</div>`).join("");
     } else if (m.typ === "hitzeschutz") {
       unter = this._htmlHitzeschutz(i, m);
       zusammenfassung = esc(hitzeschutzText(this._info, m.einstellungen));
@@ -5419,13 +5657,14 @@ export class ShuttermindPanel extends HTMLElement {
             <button class="klein-knopf" data-aktion="modus-hoch" data-i="${i}" title="${tr("Priorität erhöhen")}">${tr("▲ höher")}</button>
             <button class="klein-knopf" data-aktion="modus-runter" data-i="${i}" title="${tr("Priorität senken")}">${tr("▼ niedriger")}</button></span></div>
         <p class="intro">${esc(tr(info.kurz))}</p>
+        ${m.aktiv === false ? `<div class="meldung warn">${tr("Dieser Modus ist ausgeschaltet („Modus aktiv“ im Reiter „Allgemein“): Er hat keinen Schalter und wird nicht ausgewertet. Seine Einstellungen sind ausgegraut.")}</div>` : ""}
         <div class="zusammenfassung"><div class="z-titel">${tr("So arbeitet dieser Modus jetzt")}</div>${this._lueckenZeigen(zusammenfassung)}
           <div class="klein">${this._lueckenZeigen(esc(istSperre(m) ? tr("Offenes Fenster: Was gesperrt ist, bleibt auch dann aus.") : fensterVerhaltenText(m, this._entwurf.fensterzustaende)))}</div></div>
       </section>`;
 
-    // Block „Einstellungen“: immer mit dem Reiter „Allgemein“ zuerst
+    // Block „Einstellungen“: der Reiter „Allgemein“ steht zuerst, geöffnet wird aber der erste fachliche (Zeiten, Auslöser …)
     const reiter = [["allgemein", tr("⚙ Allgemein")], ...unter.reiter];
-    const aktiv = reiter.some(([k]) => k === this._unterTab[m.id]) ? this._unterTab[m.id] : "allgemein";
+    const aktiv = reiter.some(([k]) => k === this._unterTab[m.id]) ? this._unterTab[m.id] : (unter.reiter[0]?.[0] ?? "allgemein");
     const nav = reiter
       .map(([k, t]) => `<button class="unter-tab ${aktiv === k ? "aktiv" : ""}" data-aktion="unter-tab" data-modus="${esc(m.id)}" data-wert="${k}">${t}</button>`)
       .join("");
@@ -5441,16 +5680,23 @@ export class ShuttermindPanel extends HTMLElement {
          ? this._feld(tr("Pause zwischen Bedienbefehlen"), `${basis}.mindest_abstand_s`, m.mindest_abstand_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), placeholder: tr("kein Abstand"), hinweis: tr("Gilt für Befehle über das Raum-Cover: Kommt ein Befehl zu früh nach dem letzten, wartet er und wird erst nach dem Abstand ausgeführt (bei mehreren gewinnt der letzte). Stopp wird nie verzögert. Leer = kein Abstand.") })
          : this._feld(tr("Pause zwischen Fahrten (dieser Modus)"), `${basis}.mindest_abstand_s`, m.mindest_abstand_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), placeholder: this._ansicht === "gruppe" ? tr("Standard des Rollladens") : tr("Standard ({s} Sek.)", { s: this._entwurf.mindest_abstand_s }), hinweis: tr("So lange wartet der Rollladen nach einem Fahrbefehl, bevor dieser Modus wieder fahren darf – z. B. größer beim Hitzeschutz, damit er nicht ständig hin- und herfährt. Leer = Standard des Rollladens (Reiter „Allgemein“ des Rollladens). Handbedienung ist davon nicht betroffen.") })}</div>`, abweichend(m.mindest_abstand_s, null))}
        ${this._nurExperte(this._haken(tr("Wird vom Automatik-Schalter gesteuert"), `${basis}.automatik_gesteuert`, m.automatik_gesteuert, tr("An: Bei ausgeschaltetem Automatik-Schalter ist dieser Modus stumm. Aus: Er wirkt immer (sinnvoll z. B. für Handbedienung oder Sicherheitsfunktionen).")), m.automatik_gesteuert !== (m.typ !== "manuell" && m.typ !== "wetterschutz"))}
+       ${this._expertenTipp()}
        ${unter.hinweis || ""}
        <p><button class="gefahr klein-knopf" data-aktion="modus-weg" data-i="${i}">${tr("Diesen Modus entfernen")}</button></p>`,
       { icon: "🏷" },
-    )}${jahreszeitKarte}${unter.allgemein || ""}${istSperre(m) ? "" : this._kartenFensterVerhalten(i, m)}`;
-    const panels = [["allgemein", allgemein], ...Object.entries(unter.panels)]
+    )}${this._modusAbhaengig(m, `${jahreszeitKarte}${unter.allgemein || ""}${istSperre(m) ? "" : this._kartenFensterVerhalten(i, m)}`)}`;
+    const panels = [["allgemein", allgemein], ...Object.entries(unter.panels).map(([k, html]) => [k, this._modusAbhaengig(m, html)])]
       .map(([k, html]) => `<div class="unter-panel" data-unter-panel="${k}" ${aktiv === k ? "" : "hidden"}>${html}</div>`)
       .join("");
     const einstellungen = `<section class="karte"><header><h3><span class="icon">${info.icon}</span>${tr("Einstellungen")}</h3></header>
       <div class="karte-inhalt"><nav class="unter-tabs">${nav}</nav>${panels}</div></section>`;
     return `<div class="stapel"${m.typ === "hitzeschutz" ? " data-hitze" : ""}>${kopf}${einstellungen}</div>`;
+  }
+
+  /** Ist „Modus aktiv“ aus, werden die übrigen Einstellungen des Modus ausgegraut und gesperrt (Name, Schalter und Entfernen bleiben). */
+  _modusAbhaengig(m, html) {
+    const an = m.aktiv !== false;
+    return `<fieldset class="abhaengig${an ? "" : " ausgegraut"}" ${an ? "" : "disabled"}>${html}</fieldset>`;
   }
 
   /** Auswahl der Aktion samt Positionsfeld (Position nur bei „Feste Position“ und „Mindestposition“). */
@@ -5554,7 +5800,7 @@ export class ShuttermindPanel extends HTMLElement {
       const opt = ereignisse.map((e) => [e.schluessel, `${e.name} – ${tr("heute {zeit}", { zeit: e.zeit || tr("nicht vorhanden") })}`]);
       if (!ereignisse.some((e) => e.schluessel === zp.wert)) opt.unshift([zp.wert, zp.wert]);
       const voll = opt.find(([schluessel]) => schluessel === zp.wert)?.[1] || "";
-      wert = this._auswahl(tr("Sonnenereignis"), `${prefix}.wert`, zp.wert, opt, { hinweis: tr("Die Uhrzeit hinter jedem Ereignis ist die heutige – sie ändert sich mit den Jahreszeiten."), klasse: "breit", voll });
+      wert = this._auswahl(tr("Sonnenereignis"), `${prefix}.wert`, zp.wert, opt, { hinweis: tr("Die Uhrzeit hinter jedem Ereignis ist die heutige – sie ändert sich mit den Jahreszeiten. Blaue und Goldene Stunde sind Dämmerungszeiten rund um Sonnenauf- und -untergang (Sonnenstand knapp unter bzw. über dem Horizont)."), klasse: "breit", voll });
     } else {
       wert = this._feld(tr("Uhrzeit"), `${prefix}.wert`, zp.wert, { typ: "zeit" });
     }
@@ -5582,11 +5828,15 @@ export class ShuttermindPanel extends HTMLElement {
     const altFeld = (jahreszeit, titel) => this._feld(titel, `${basis}.plaene.${jahreszeit}.zufahren.alternative_position`, e.plaene[jahreszeit].zufahren.alternative_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Gilt statt der normalen Position, solange die Bedingung unter „Alternative Position“ erfüllt ist (z. B. nur auf 50 % zufahren, wenn niemand auf dem Balkon ist). Leer = nicht benutzt.") })
       + this._lamellenFeld(`${titel}: ${tr("Lamellen")}`, `${basis}.plaene.${jahreszeit}.zufahren.alternative_lamellen`, e.plaene[jahreszeit].zufahren.alternative_lamellen, tr("Leer = wie „Lamellen beim Zufahren“."));
     const planPanel = (jahreszeit) => {
-      const p = e.plaene[jahreszeit];
+      const wieWinter = jahreszeit === "sommer" && !!e.sommer_wie_winter;
+      const p = planVon(e, jahreszeit);
       const pf = `${basis}.plaene.${jahreszeit}`;
       const frei = p.auffahren.frei;
       return `${this._karte(tr(jahreszeit === "winter" ? "Winter-Plan" : "Sommer-Plan"), tr("Wann der Rollladen in dieser Jahreszeit zufährt und wann er wieder aufhört, zugefahren zu bleiben."),
-        `${this._haken(tr("Plan einschalten"), `${pf}.aktiv`, p.aktiv, tr("Aus: In dieser Jahreszeit meldet der Modus nichts (z. B. im Sommer bleibt abends offen, damit Wärme entweichen kann)."))}
+        `${jahreszeit === "sommer" ? this._haken(tr("Wie im Winter-Plan"), `${basis}.sommer_wie_winter`, wieWinter, tr("An: Der Sommer-Plan übernimmt alle Einstellungen des Winter-Plans (auch spätere Änderungen). Aus: Du stellst ihn getrennt ein.")) : ""}
+         <fieldset class="abhaengig${wieWinter ? " ausgegraut" : ""}" ${wieWinter ? "disabled" : ""}>
+         ${this._haken(tr("Plan einschalten"), `${pf}.aktiv`, p.aktiv, tr("Aus: In dieser Jahreszeit meldet der Modus nichts (z. B. im Sommer bleibt abends offen, damit Wärme entweichen kann)."))}
+         <fieldset class="abhaengig${p.aktiv ? "" : " ausgegraut"}" ${p.aktiv ? "" : "disabled"}>
          <div class="schritt"><span class="schritt-nr">1</span><div class="schritt-inhalt">
            ${this._zeitpunkt(`${pf}.zufahren.zeitpunkt`, p.zufahren.zeitpunkt, tr("Zufahren ab"), tr("Ab diesem Zeitpunkt wird zugefahren und bleibt zu, bis der Auffahr-Zeitpunkt erreicht ist (auch über Mitternacht)."), "zu")}
            <div class="raster">
@@ -5596,22 +5846,24 @@ export class ShuttermindPanel extends HTMLElement {
            </div></div></div>
          <div class="schritt"><span class="schritt-nr">2</span><div class="schritt-inhalt">
            ${this._zeitpunkt(`${pf}.auffahren.zeitpunkt`, p.auffahren.zeitpunkt, tr("Zufahren endet / Auffahren ab"), tr("Ab diesem Zeitpunkt ist der Zufahr-Zustand vorbei."), "auf")}
-           ${this._haken(tr("Aktiv auffahren"), `${pf}.auffahren.aktiv`, p.auffahren.aktiv, tr("Aus (Standard): Der Modus meldet danach nichts mehr, die Standardposition übernimmt. An: Der Modus fährt selbst auf die Position unten und hält sie bis zum Abend."))}
-           ${p.auffahren.aktiv ? `<div class="raster">${this._feld(tr("Position beim Auffahren"), `${pf}.auffahren.position`, p.auffahren.position, { typ: "prozent", min: 0, max: 100 })}${this._lamellenFeld(tr("Lamellen beim Auffahren"), `${pf}.auffahren.lamellen`, p.auffahren.lamellen)}</div>` : ""}
+           ${this._haken(tr("Selbst auffahren (statt Standardposition)"), `${pf}.auffahren.aktiv`, p.auffahren.aktiv, tr("Aus (Standard): Der Modus meldet danach nichts mehr, die Standardposition übernimmt. An: Der Modus fährt selbst auf die Position unten und hält sie bis zum Abend."))}
+           <fieldset class="abhaengig${p.auffahren.aktiv ? "" : " ausgegraut"}" ${p.auffahren.aktiv ? "" : "disabled"}><div class="raster">${this._feld(tr("Position beim Auffahren"), `${pf}.auffahren.position`, p.auffahren.position, { typ: "prozent", min: 0, max: 100 })}${this._lamellenFeld(tr("Lamellen beim Auffahren"), `${pf}.auffahren.lamellen`, p.auffahren.lamellen)}</div></fieldset>
          </div></div>
          <div class="schritt"><span class="schritt-nr">3</span><div class="schritt-inhalt">
            <div class="zp-titel"><b>${tr("Wochenenden und Feiertage")}</b></div>
            <div class="raster">${this._auswahl(tr("An Wochenenden und Feiertagen"), `${pf}.auffahren.frei.art`, frei.art, [["gleich", tr("Wie an Werktagen")], ["spaeter", tr("Später auffahren")], ["nicht", tr("Gar nicht auffahren")]], { hinweis: tr("Feiertage richten sich nach dem Bundesland unter „Einstellungen für alle Rollläden“. „Gar nicht“ lässt den Rollladen das ganze freie Wochenende zu, bis wieder ein Werktag beginnt.") })}</div>
            ${frei.art === "spaeter" ? this._zeitpunkt(`${pf}.auffahren.frei.zeitpunkt`, frei.zeitpunkt, tr("Auffahren an freien Tagen ab"), tr("Gilt nur an Wochenenden und Feiertagen."), "auf") : ""}
          </div></div>
+         </fieldset>
+         </fieldset>
          <div class="zusammenfassung klein"><div class="z-titel">${tr("In einem Satz")}</div>${esc(planText(this._info, jahreszeit, p))}</div>`, { icon: jahreszeit === "winter" ? "❄️" : "☀️" })}
-        ${imAssistent ? "" : this._planFensterVerhalten(i, m, jahreszeit)}
-        ${!imAssistent && p.zufahren.alternative_position !== null && p.zufahren.alternative_position !== "" ? this._planFensterVerhalten(i, m, jahreszeit, true) : ""}`;
+        ${imAssistent || wieWinter ? "" : this._planFensterVerhalten(i, m, jahreszeit)}
+        ${!imAssistent && !wieWinter && p.zufahren.alternative_position !== null && p.zufahren.alternative_position !== "" ? this._planFensterVerhalten(i, m, jahreszeit, true) : ""}`;
     };
-    const bedingungPanel = `${imAssistent ? `<div class="raster">${altFeld("winter", tr("Alternative Position (Winter)"))}${altFeld("sommer", tr("Alternative Position (Sommer)"))}</div>` : ""}${this._karte(tr("Wann gilt die alternative Zufahr-Position?"), tr("Nur wenn eine Bedingung erfüllt ist, wird die „Alternative Position“ aus dem Plan benutzt, sonst die normale. Beispiel: Bewegungsmelder auf dem Balkon muss 10 Minuten „aus“ sein."),
+    const bedingungPanel = `${imAssistent ? `<div class="raster">${altFeld("winter", tr("Alternative Position (Winter)"))}${e.sommer_wie_winter ? "" : altFeld("sommer", tr("Alternative Position (Sommer)"))}</div>` : ""}${this._karte(tr("Wann gilt die alternative Zufahr-Position?"), tr("Nur wenn eine Bedingung erfüllt ist, wird die „Alternative Position“ aus dem Plan benutzt, sonst die normale. Beispiel: Bewegungsmelder auf dem Balkon muss 10 Minuten „aus“ sein."),
       this._htmlKonditionen(`${basis}.alternative_bedingung`, e.alternative_bedingung, tr("Bedingung")), { icon: "⚖️" })}`;
     const nutztHelligkeit = ["winter", "sommer"].some((j) => {
-      const p = e.plaene[j];
+      const p = planVon(e, j);
       return [p.zufahren.zeitpunkt, p.auffahren.zeitpunkt, p.auffahren.frei.zeitpunkt].some((zp) => zp?.art === "helligkeit");
     });
     const sensor = nutztHelligkeit
@@ -5950,8 +6202,8 @@ export class ShuttermindPanel extends HTMLElement {
     const art = wetterVorrang(this._entwurf);
     const markise = art === "markise";
     const raffstore = art === "raffstore";
-    const vorrangRaffstore = raffstore ? `<div class="info-hinweis">${tr("🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt der Raffstore ganz hoch – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Begrenzern, Sperren, Fenster-Einstellung und Alarm. Darüber stehen nur: der Hauptschalter, die Sperr-Entität, der Testbetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.")}</div>` : "";
-    const vorrang = markise ? `<div class="info-hinweis">${tr("🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt die Markise ein – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Begrenzern, Sperren und Fenster-Einstellung. Darüber stehen nur: ein Alarm, der Hauptschalter, die Sperr-Entität, der Testbetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.")}</div>` : "";
+    const vorrangRaffstore = raffstore ? `<div class="info-hinweis">${tr("🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt der Raffstore ganz hoch – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Grenzen/Sperren, Sperren, Fenster-Einstellung und Alarm. Darüber stehen nur: der Hauptschalter, die Sperr-Entität, der Probebetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.")}</div>` : "";
+    const vorrang = markise ? `<div class="info-hinweis">${tr("🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt die Markise ein – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Grenzen/Sperren, Sperren und Fenster-Einstellung. Darüber stehen nur: ein Alarm, der Hauptschalter, die Sperr-Entität, der Probebetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.")}</div>` : "";
     const reihenfolge = vorrang + vorrangRaffstore + (art ? this._htmlWarnOhneUeberschrift(e) : "") + `<p class="hinweis">${tr("Liegen mehrere gleichzeitig an, gilt der oberste Auslöser; mit ▲▼ änderst du die Reihenfolge.")}</p>`;
     const karten = reihenfolge + e.ausloeser.map((a, j) => {
       const p = `${basis}.ausloeser.${j}`;
@@ -5969,10 +6221,12 @@ export class ShuttermindPanel extends HTMLElement {
       return this._karte(
         tr(WETTER_NAMEN[a.art]), tr(info[a.art].text),
         `${this._haken(tr("Auslöser einschalten"), `${p}.aktiv`, a.aktiv)}
+         <fieldset class="abhaengig${a.aktiv ? "" : " ausgegraut"}" ${a.aktiv ? "" : "disabled"}>
          <div class="raster thema">
           ${markise && a.position !== null && a.position !== "" && Number(a.position) === 0 ? `<p class="hinweis">${tr("Die Markise fährt ein (0 %).")}</p>` : raffstore && Number(a.position) === 100 ? `<p class="hinweis">${tr("Der Raffstore fährt ganz hoch (100 %).")}</p>` : this._feld(tr("Position bei Auslösung"), `${p}.position`, a.position, { typ: "prozent", min: 0, max: 100, hinweis: tr("0 % = ganz zu, 100 % = ganz auf.") })}
          </div>
          ${imAssistent ? `<details class="fein-details" data-abschnitt="as-ws-${a.art}" ${this._offen[`as-ws-${a.art}`] ? "open" : ""}><summary>${tr("Weitere Einstellungen")} <span class="klein">(optional)</span></summary>${fein}</details>` : fein}
+         </fieldset>
          <p><button class="klein-knopf" data-aktion="ws-hoch" data-i="${i}" data-j="${j}" ${j === 0 ? "disabled" : ""}>${tr("▲ höher")}</button>
             <button class="klein-knopf" data-aktion="ws-runter" data-i="${i}" data-j="${j}" ${j === e.ausloeser.length - 1 ? "disabled" : ""}>${tr("▼ niedriger")}</button></p>`,
         { icon: info[a.art].icon },
@@ -6081,30 +6335,30 @@ export class ShuttermindPanel extends HTMLElement {
        ${this._haken(tr("Wetterschutz darf trotzdem fahren"), `${basis}.sperr_wetter`, e.sperr_wetter, tr("Aus: Auch Sturm, Regen oder Hagel fahren nicht (ein festgefrorener Rollladen soll nicht am Motor reißen). Ein Alarm fährt immer. Von Hand kannst du immer fahren."))}
        <div class="info-hinweis">💡 ${tr("<b>Beispiel Frost:</b> „Jede Fahrt“ mit der Bedingung „Außentemperatur unter 0 °C“ und Freigabe erst ab 2 °C. Auch die Fenster-Einstellung fährt dann nicht. Ist die Sperre vorbei, fährt der Rollladen auf das, was dann gilt.")}</div>`;
     const felder = e.art === "sperre" ? sperrFelder : e.art === "fest"
-      ? `<div class="raster">${this._feld(tr("Feste Position"), `${basis}.fest_position`, e.fest_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Der Rollladen fährt auf diese Position und hält sie, solange der Begrenzer wirkt – z. B. 10 % beim Mittagsschlaf. Zählt wie ein normaler Modus nach seiner Stelle in der Modus-Liste: steht er weiter oben, gewinnt er.") })}${this._lamellenFeld(tr("Lamellen"), `${basis}.fest_lamellen`, e.fest_lamellen)}</div>
-         <div class="info-hinweis">✋ ${tr("<b>Reihenfolge entscheidet:</b> Steht er über „Manuell“, haben die Wandtaster keine Wirkung, solange er wirkt, auch nicht nachträglich. Steht er darunter, geht deine Hand vor.")}</div>
-         <div class="info-hinweis">💡 ${tr("<b>Beispiel Mittagsschlaf:</b> Feste Position 10 %. Stelle den Begrenzer in der Modus-Liste über den Schlummermodus und den Zeit-Modus, dann hält er seine Position, bis du den Schalter ausschaltest.")}</div>`
+      ? `<div class="raster">${this._feld(tr("Feste Position"), `${basis}.fest_position`, e.fest_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Der Rollladen fährt auf diese Position und hält sie, solange die Grenze/Sperre wirkt – z. B. 10 % beim Mittagsschlaf. Zählt wie ein normaler Modus nach seiner Stelle in der Modus-Liste: steht er weiter oben, gewinnt er.") })}${this._lamellenFeld(tr("Lamellen"), `${basis}.fest_lamellen`, e.fest_lamellen)}</div>
+         <div class="info-hinweis">✋ ${tr("<b>Reihenfolge entscheidet:</b> Steht er über „Manuell“, haben die Wandtaster keine Wirkung, solange er wirkt, auch nicht nachträglich. Steht sie darunter, geht deine Hand vor.")}</div>
+         <div class="info-hinweis">💡 ${tr("<b>Beispiel Mittagsschlaf:</b> Feste Position 10 %. Stelle die Grenze/Sperre in der Modus-Liste über den Schlummermodus und den Zeit-Modus, dann hält sie ihre Position, bis du den Schalter ausschaltest.")}</div>`
       : `<div class="raster">
-          ${this._feld(tr("Darf nicht unter … zufahren"), `${basis}.min_position`, e.min_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Der Rollladen schließt nie weiter als bis hierher – z. B. 15 % beim Katzenschutz (die Katze kommt noch durch). Gilt für die Automatik immer, egal wo der Begrenzer in der Modus-Liste steht.") })}
+          ${this._feld(tr("Darf nicht unter … zufahren"), `${basis}.min_position`, e.min_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Der Rollladen schließt nie weiter als bis hierher – z. B. 15 % beim Katzenschutz (die Katze kommt noch durch). Gilt für die Automatik immer, egal wo die Grenze/Sperre in der Modus-Liste steht.") })}
           ${this._feld(tr("Darf nicht über … auffahren"), `${basis}.max_position`, e.max_position, { typ: "prozent", min: 0, max: 100, hinweis: tr("Der Rollladen öffnet nie weiter als bis hierher – z. B. 60 %, damit er nicht ganz hochfährt. Bei Widerspruch gewinnt „nicht über … auffahren“, außer eine Mindestposition „geht vor“. Ein Alarm überstimmt diese Grenzen nur, wenn du es beim Alarm-Eingang einstellst.") })}
         </div>
-        ${this._haken(tr("Mindestposition geht vor"), `${basis}.min_vorrang`, e.min_vorrang, tr("Für Grenzen, die den Rollladen schützen (z. B. Lüftungskanal einer Klimaanlage im Rollladen): Dann gilt sie auch, wenn ein anderer Begrenzer (z. B. Katzenschutz) weiter zu will, und auch beim Alarm, bei Wandtastern und in den Karten."))}
-        <div class="info-hinweis">✋ ${tr("<b>Reihenfolge entscheidet:</b> Steht der Begrenzer über „Manuell“, gelten die Grenzen auch gegen deine Hand (Wandtaster fahren nur bis dahin). Steht er darunter, darfst du darüber hinaus fahren, und der Stand bleibt während der manuellen Pause stehen.")}</div>
+        ${this._haken(tr("Mindestposition geht vor"), `${basis}.min_vorrang`, e.min_vorrang, tr("Für Grenzen, die den Rollladen schützen (z. B. Lüftungskanal einer Klimaanlage im Rollladen): Dann gilt sie auch, wenn eine andere Grenze/Sperre (z. B. Katzenschutz) weiter zu will, und auch beim Alarm, bei Wandtastern und in den Karten."))}
+        <div class="info-hinweis">✋ ${tr("<b>Reihenfolge entscheidet:</b> Steht die Grenze/Sperre über „Manuell“, gelten die Grenzen auch gegen deine Hand (Wandtaster fahren nur bis dahin). Steht sie darunter, darfst du darüber hinaus fahren, und der Stand bleibt während der manuellen Pause stehen.")}</div>
         <div class="info-hinweis">💡 ${tr("<b>Beispiele:</b> Katzenschutz = „darf nicht unter 15 % zufahren“, nur wenn eine Bedingung erfüllt ist (z. B. Katze draußen). Lüften = „darf nicht unter 30 % zufahren“; Klimaanlage mit Luftauslass am Boden = „darf nicht unter 10 % zufahren“. Beide Grenzen können einzeln oder zusammen gesetzt werden, leer = nicht benutzt. Grenzen fahren den Rollladen nie von selbst, sie begrenzen nur, was andere Modi wollen.")}</div>`;
     const positionen = this._karte(
-      tr("Was soll der Begrenzer tun?"),
+      tr("Was soll die Grenze/Sperre tun?"),
       tr("Er hält eine feste Position, begrenzt den Rollladen auf einen Bereich oder sperrt automatische Fahrten. 0 % = ganz zu, 100 % = ganz auf."),
-      `<div class="raster">${this._auswahl(tr("Art des Begrenzers"), `${basis}.art`, e.art, [["fest", tr("Feste Position (z. B. Mittagsschlaf)")], ["grenzen", tr("Grenzen (z. B. Katzenschutz)")], ["sperre", tr("Sperre (z. B. Frost)")]], { klasse: "breit" })}</div>
+      `<div class="raster">${this._auswahl(tr("Art der Grenze/Sperre"), `${basis}.art`, e.art, [["fest", tr("Feste Position (z. B. Mittagsschlaf)")], ["grenzen", tr("Grenzen (z. B. Katzenschutz)")], ["sperre", tr("Sperre (z. B. Frost)")]], { klasse: "breit" })}</div>
        ${felder}`,
       { icon: "📏" },
     );
     const bedingung = this._karte(
-      tr("Wann wirkt der Begrenzer?"),
-      tr("Ohne Bedingung wirkt der Begrenzer, solange sein Schalter an ist. Mit Bedingung zusätzlich nur, solange sie erfüllt ist. Fällt eine Entität aus, gilt die Bedingung als nicht erfüllt (Standard) – dann wird niemand ausgesperrt."),
-      this._htmlKonditionen(`${basis}.bedingung`, e.bedingung, tr("Bedingung"), tr("Keine Bedingung – der Begrenzer wirkt, solange sein Schalter an ist.")) +
+      tr("Wann wirkt die Grenze/Sperre?"),
+      tr("Ohne Bedingung wirkt die Grenze/Sperre, solange ihr Schalter an ist. Mit Bedingung zusätzlich nur, solange sie erfüllt ist. Fällt eine Entität aus, gilt die Bedingung als nicht erfüllt (Standard) – dann wird niemand ausgesperrt."),
+      this._htmlKonditionen(`${basis}.bedingung`, e.bedingung, tr("Bedingung"), tr("Keine Bedingung – die Grenze/Sperre wirkt, solange ihr Schalter an ist.")) +
         (e.bedingung ? `<div class="raster">${this._feld(tr("Sensor nach eigener Fahrt ignorieren"), `${basis}.ignorieren_s`, e.ignorieren_s || 0, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), hinweis: tr("Während der Fahrt und so lange danach bleibt die Bedingung auf dem Stand von vorher – gegen Sensoren, die der fahrende Rollladen selbst auslöst. 0 = aus.") })}</div>` : ""),
       { icon: "⚖️" },
-    );
+    ).replace(/<\/section>$/, `<div class="info-hinweis">💡 ${tr("<b>Beispiel Einbruchschutz:</b> Art „Feste Position“ mit 0 %, Bedingung auf eine beliebige Entität, z. B. ein abgeschlossenes Türschloss (weitere Bedingungen mit UND, z. B. Licht aus oder niemand zu Hause). Mit „Erst nach“ (z. B. 2 Min.) löst ein versehentliches Abschließen nichts aus. Steht die Grenze/Sperre in der Modus-Liste über dem Zeit-Modus, fährt sie schon vor der regulären Schließzeit zu; endet die Bedingung, entscheiden die anderen Modi wieder neu, und Verpasstes wird so nachgeholt. Mit der Art „Grenze“ lässt sich ebenso begrenzen, z. B. nie ganz zu, solange eine Entität an ist.")}</div></section>`);
     return { reiter: [["positionen", e.art === "sperre" ? tr("🔒 Wirkung") : tr("📏 Positionen")], ["bedingung", tr("⚖ Bedingung")]], panels: { positionen, bedingung } };
   }
 
@@ -6113,7 +6367,8 @@ export class ShuttermindPanel extends HTMLElement {
     const basis = `modi.${i}.einstellungen`;
     const ereignisse = this._info?.sonnenereignisse || [];
     const planPanel = (key, titel, icon) => {
-      const p = e.plaene[key];
+      const wieWinter = key === "sommer" && !!e.sommer_wie_winter;
+      const p = planVon(e, key);
       const pf = `${basis}.plaene.${key}`;
       const zeitpunkte = p.zeitpunkte
         .map((z, j) => `<div class="schritt"><span class="schritt-nr">${j + 1}</span><div class="schritt-inhalt">
@@ -6123,10 +6378,15 @@ export class ShuttermindPanel extends HTMLElement {
       return this._karte(
         tr(key === "winter" ? "Winter-Plan" : "Sommer-Plan"),
         tr("Wann der Rollladen in dieser Jahreszeit zufährt. Ein Zeitpunkt gilt von seinem Eintritt bis zum Ereignis „Auslöser gilt bis“ (Reiter „Bleibt zu“) – so fährt er nach einem Neustart mitten am Tag nicht rückwirkend zu."),
-        `${this._haken(tr("Plan einschalten"), `${pf}.aktiv`, p.aktiv, tr("Aus: In dieser Jahreszeit löst der Schlummermodus nichts aus."))}
+        `${key === "sommer" ? this._haken(tr("Wie im Winter-Plan"), `${basis}.sommer_wie_winter`, wieWinter, tr("An: Der Sommer-Plan übernimmt alle Einstellungen des Winter-Plans (auch spätere Änderungen). Aus: Du stellst ihn getrennt ein.")) : ""}
+         <fieldset class="abhaengig${wieWinter ? " ausgegraut" : ""}" ${wieWinter ? "disabled" : ""}>
+         ${this._haken(tr("Plan einschalten"), `${pf}.aktiv`, p.aktiv, tr("Aus: In dieser Jahreszeit löst der Schlummermodus nichts aus."))}
+         <fieldset class="abhaengig${p.aktiv ? "" : " ausgegraut"}" ${p.aktiv ? "" : "disabled"}>
          ${zeitpunkte || `<p class="hinweis">${tr("Noch kein Zeitpunkt – der Plan löst nie aus.")}</p>`}
          <button class="klein-knopf" data-aktion="kz-neu" data-i="${i}" data-plan="${key}">${tr("+ Zufahr-Zeitpunkt hinzufügen")}</button>
          <div class="raster">${this._feld(tr("Position beim Zufahren"), `${pf}.position`, p.position, { typ: "prozent", min: 0, max: 100, hinweis: tr("0 % = ganz zu. Auf diese Position fährt der Schlummermodus und hält sie.") })}${this._lamellenFeld(tr("Lamellen"), `${pf}.lamellen`, p.lamellen)}</div>
+         </fieldset>
+         </fieldset>
          <div class="zusammenfassung klein"><div class="z-titel">${tr("In einem Satz")}</div>${esc(p.aktiv ? tr("Zufahren ab {zeiten} auf {position} %.", { zeiten: p.zeitpunkte.map((z) => zeitpunktText(this._info, z)).join(` ${tr("oder")} `) || tr("(kein Zeitpunkt)"), position: proz(p.position) }) : tr("Ausgeschaltet."))}</div>`,
         { icon },
       );
@@ -6144,9 +6404,9 @@ export class ShuttermindPanel extends HTMLElement {
          <li><b>${tr("Schalter:")}</b> ${tr("Schaltest du den Schlummermodus aus, endet das Halten. Wieder eingeschaltet gilt ein noch gültiger Auslöser sofort wieder.")}</li>
          <li><b>${tr("Reset:")}</b> ${tr("Der Reset hebt ihn auf.")}</li>
          <li><b>${tr("Neustart:")}</b> ${tr("Er bleibt auch nach einem Neustart bestehen.")}</li>
-         <li><b>${tr("Höherer Modus:")}</b> ${tr("Überdeckt ein höherer Modus den Schlummermodus, hält er erst, wenn er wirklich fährt. Wird er wieder Gewinner oder endet ein Begrenzer, hält er nur weiter, wenn sein Auslöser noch gilt.")}</li>
+         <li><b>${tr("Höherer Modus:")}</b> ${tr("Überdeckt ein höherer Modus den Schlummermodus, hält er erst, wenn er wirklich fährt. Wird er wieder Gewinner oder endet eine Grenze/Sperre, hält er nur weiter, wenn sein Auslöser noch gilt.")}</li>
        </ul>
-       <p class="hinweis">${tr("Hat etwas anderes den Rollladen übernommen (manuelle Pause, höherer Modus, Begrenzer), fährt er danach wieder auf die Schlummermodus-Position, <b>sofern der Auslöser dann noch gilt</b> („Auslöser gilt bis“). Sonst endet das Halten.")}</p>
+       <p class="hinweis">${tr("Hat etwas anderes den Rollladen übernommen (manuelle Pause, höherer Modus, Grenze/Sperre), fährt er danach wieder auf die Schlummermodus-Position, <b>sofern der Auslöser dann noch gilt</b> („Auslöser gilt bis“). Sonst endet das Halten.")}</p>
        <div class="raster">${this._auswahl(tr("Auslöser gilt bis"), `${basis}.gueltig_bis`, e.gueltig_bis, opt, { klasse: "breit", hinweis: tr("Bis zu diesem Ereignis (nach dem Auslöser) darf er noch auslösen. Standard: Goldene Stunde Ende (Morgen) – so wird tagsüber nicht rückwirkend zugefahren.") })}</div>
        <p><button class="klein-knopf" data-aktion="latch-ende" data-i="${i}">${e.ende ? tr("Automatisches Ende entfernen") : tr("+ Automatisches Ende festlegen")}</button></p>
        ${ende}
@@ -6221,11 +6481,11 @@ export class ShuttermindPanel extends HTMLElement {
        ${e.wandschalter_fahren !== false ? `<details class="wand-regeln"><summary>${tr("Wie wirken die Tasten?")}</summary><ul class="liste-text">
          <li><b>${tr("Andere Aktionen:")}</b> ${tr("je Taste und Druckart einstellbar (Stopp, Position, Modus ein/aus, Automatik pausieren oder fortsetzen); die folgenden Regeln gelten für „Rollladen auf/zu“.")}</li>
          <li><b>${tr("Auf / Zu:")}</b> ${tr("fährt ganz auf bzw. zu, die Automatik pausiert. Bei offener Tür oder offenem Fenster gilt für „Zu“ die Einstellung aus dem Reiter „Fenster“ (eine Mindestposition bzw. feste Position wird nicht unterschritten; bei „Nichts ändern“ fährt er ganz zu).")}</li>
-         <li><b>${tr("Begrenzer über „Manuell“:")}</b> ${tr("Die Taster fahren nur bis zu dessen Grenzen.")}</li>
+         <li><b>${tr("Grenze/Sperre über „Manuell“:")}</b> ${tr("Die Taster fahren nur bis zu dessen Grenzen.")}</li>
          <li><b>${tr("Während der Fahrt:")}</b> ${tr("Jede Taste stoppt. Kann der Antrieb nicht stoppen, fährt er in die gedrückte Richtung (die Gegentaste dreht um).")}</li>
          <li><b>${tr("Schlummermodus hält:")}</b> ${tr("„Auf“ hebt ihn auf, „Zu“ tut nichts.")}</li>
-         <li><b>${tr("Ohne Wirkung:")}</b> ${tr("bei Alarm, bei Spielschutz-Sperre (Stopp geht) und solange ein Begrenzer mit fester Position (z. B. Schlafen) wirkt, der über „Manuell“ steht.")}</li>
-         <li><b>${tr("Testbetrieb:")}</b> ${tr("Es wird nichts gesendet, im Protokoll steht, was gefahren würde.")}</li>
+         <li><b>${tr("Ohne Wirkung:")}</b> ${tr("bei Alarm, bei Spielschutz-Sperre (Stopp geht) und solange eine Grenze/Sperre mit fester Position (z. B. Schlafen) wirkt, der über „Manuell“ steht.")}</li>
+         <li><b>${tr("Probebetrieb:")}</b> ${tr("Es wird nichts gesendet, im Protokoll steht, was gefahren würde.")}</li>
        </ul></details>
 ` : ""}
        ${wandschalter || `<p class="hinweis">${tr("Noch kein Wandschalter. Ohne Wandschalter erkennt Shuttermind nur Bewegungen des Covers selbst.")}</p>`}
@@ -6237,12 +6497,12 @@ export class ShuttermindPanel extends HTMLElement {
       tr("Spielschutz"),
       tr("Wird zu oft in kurzer Zeit bedient, sperrt Shuttermind das Raum-Cover für eine Zeit – gegen Dauerspielen der Kinder. Gezählt werden Bedienungen über das Raum-Cover und Wandschalter-Tasten. Gesperrt wird das Raum-Cover; ein Wandschalter am Antrieb lässt sich von Shuttermind nicht sperren. Stopp bleibt immer möglich."),
       `${this._haken(tr("Spielschutz einschalten"), `${basis}.spielschutz.aktiv`, sp.aktiv, tr("Aus: Die Bedienung wird nie gesperrt."))}
-       ${sp.aktiv ? `<div class="raster">
+       <fieldset class="abhaengig${sp.aktiv ? "" : " ausgegraut"}" ${sp.aktiv ? "" : "disabled"}><div class="raster">
          ${this._feld(tr("Betätigungen"), `${basis}.spielschutz.anzahl`, sp.anzahl, { typ: "zahl", min: 2, max: 50, hinweis: tr("So viele Bedienungen lösen die Sperre aus.") })}
          ${this._feld(tr("innerhalb von"), `${basis}.spielschutz.zeitraum_s`, sp.zeitraum_s, { typ: "zahl", min: 5, max: 3600, einheit: tr("Sek.") })}
          ${this._feld(tr("Sperre dauert"), `${basis}.spielschutz.sperre_min`, sp.sperre_min, { typ: "zahl", min: 1, max: 1440, einheit: tr("Min."), hinweis: tr("Danach ist die Bedienung wieder frei. Mit dem Knopf „Bedienungssperre aufheben“ geht es sofort.") })}
        </div>
-       <p class="hinweis">${tr("Die Sperre bleibt auch nach einem Neustart bestehen. Sie ist sichtbar im Sensor „Bedienung gesperrt bis“ und im Ereignis <code>shuttermind_play_protection</code>.")}</p>` : ""}`,
+       <p class="hinweis">${tr("Die Sperre bleibt auch nach einem Neustart bestehen. Sie ist sichtbar im Sensor „Bedienung gesperrt bis“ und im Ereignis <code>shuttermind_play_protection</code>.")}</p></fieldset>`,
       { icon: "🛡" },
     );
     const erkennung = this._karte(
@@ -6351,6 +6611,7 @@ export class ShuttermindPanel extends HTMLElement {
     if (z.frost_pause_min == null) z.frost_pause_min = 30;
     if (z.frost_versuche == null) z.frost_versuche = 4;
     if (z.frost_schnell == null) z.frost_schnell = 0;
+    if (z.stopp_probe_prozent == null) z.stopp_probe_prozent = 5;
     if (z.nachlauf_meldung_s == null) z.nachlauf_meldung_s = 10;
     if (z.spaete_meldung_min == null) z.spaete_meldung_min = 30;
     for (const [k, v] of Object.entries(ZENTRALE_SPRUNG_VORGABEN)) if (z[k] == null) z[k] = v;
@@ -6447,15 +6708,15 @@ export class ShuttermindPanel extends HTMLElement {
         <div class="feld"><label>${tr("Betrifft diese Rollläden")}</label><div class="haken-gruppe">${wahl}</div>
           <div class="hinweis" data-behang-wahl>${tr("Keiner angehakt = alle. Sobald etwas angehakt ist, gilt der Alarm nur dafür.")} ${(this._liste || []).some((r) => r.daten?.behangtyp === "markise") ? tr("Markisen fahren bei jedem Alarm ein; eine andere Position gilt für sie nur, wenn du sie bestätigst.") : ""}</div>${this._htmlAlarmMarkise(a, i)}</div>
         ${this._haken(tr("Überstimmt die Fenster-Einstellung"), `${p}.ueberstimmt_fenster`, a.ueberstimmt_fenster !== false, tr("An: Ein offenes Fenster ändert den Alarm nicht – z. B. bei Einbruch bleibt alles zu, auch wenn ein Fenster geöffnet wird. Aus: Die Einstellung aus dem Reiter „Fenster“ gilt auch beim Alarm (feste Position oder Mindestposition bei offenem Fenster, z. B. damit nichts im offenen Fenster einklemmt)."))}
-        ${this._haken(tr("Überstimmt „darf nicht unter … zufahren“ eines Begrenzers"), `${p}.ueberstimmt_min`, a.ueberstimmt_min, tr("Aus: Die Untergrenze eines aktiven Begrenzers gilt auch beim Alarm (z. B. Brett am Boden für die Luftauslässe der Klimaanlage)."))}
-        ${this._haken(tr("Überstimmt „darf nicht über … auffahren“ eines Begrenzers"), `${p}.ueberstimmt_max`, a.ueberstimmt_max, tr("Aus: Die Obergrenze eines aktiven Begrenzers gilt auch beim Alarm."))}
+        ${this._haken(tr("Überstimmt „darf nicht unter … zufahren“ einer Grenze/Sperre"), `${p}.ueberstimmt_min`, a.ueberstimmt_min, tr("Aus: Die Untergrenze einer aktiven Grenze/Sperre gilt auch beim Alarm (z. B. Brett am Boden für die Luftauslässe der Klimaanlage)."))}
+        ${this._haken(tr("Überstimmt „darf nicht über … auffahren“ einer Grenze/Sperre"), `${p}.ueberstimmt_max`, a.ueberstimmt_max, tr("Aus: Die Obergrenze einer aktiven Grenze/Sperre gilt auch beim Alarm."))}
         <p><button class="klein-knopf" data-aktion="alarm-hoch" data-i="${i}" ${i === 0 ? "disabled" : ""}>${tr("▲ höher")}</button>
            <button class="klein-knopf" data-aktion="alarm-runter" data-i="${i}" ${i === z.alarme.length - 1 ? "disabled" : ""}>${tr("▼ niedriger")}</button>
            <button class="gefahr klein-knopf" data-aktion="alarm-weg" data-i="${i}">${tr("Entfernen")}</button></p></div>`;
     }).join("");
     return this._karte(
       tr("Alarm-Eingänge"),
-      tr("Ein Alarm fährt Rollläden auf eine feste Position und überstimmt alle Modi und die Handbedienung; Begrenzer-Grenzen und Fenster-Einstellung überstimmt er nur, wenn du es beim Eingang so einstellst. Gelten mehrere Alarme gleichzeitig, bestimmt der oberste in der Liste die Position. Ist der Alarm vorbei, rechnet die Automatik neu."),
+      tr("Ein Alarm fährt Rollläden auf eine feste Position und überstimmt alle Modi und die Handbedienung; Grenze/Sperre-Grenzen und Fenster-Einstellung überstimmt er nur, wenn du es beim Eingang so einstellst. Gelten mehrere Alarme gleichzeitig, bestimmt der oberste in der Liste die Position. Ist der Alarm vorbei, rechnet die Automatik neu."),
       `${zeilen || `<p class="hinweis">${tr("Noch kein Alarm-Eingang.")}</p>`}
        <button data-aktion="alarm-neu">${tr("+ Alarm-Eingang hinzufügen")}</button>`,
       { icon: "🚨" },
@@ -6525,6 +6786,7 @@ export class ShuttermindPanel extends HTMLElement {
       `<h4 class="zwischen">📨 ${tr("An wen")}</h4>
       <div class="stapel bn-liste">${dienstListe}</div>
       <p><button class="klein-knopf" data-aktion="bn-test" ${gewaehlt.length ? "" : "disabled"}>${tr("Probenachricht schicken")}</button> ${gewaehlt.length ? test : `<span class="klein">${tr("erst einen Dienst wählen")}</span>`}</p>
+      <fieldset class="abhaengig${gewaehlt.length ? "" : " ausgegraut"}" ${gewaehlt.length ? "" : "disabled"}>
       ${anlaesse ? `<h4 class="zwischen">📋 ${tr("Wann")}</h4>
       <div class="stapel bn-liste">${anlaesse}</div>` : ""}
       <h4 class="zwischen">🌙 ${tr("Ruhezeit und Häufigkeit")}</h4>
@@ -6533,7 +6795,7 @@ export class ShuttermindPanel extends HTMLElement {
         ${this._feld(tr("Ruhezeit bis"), "benachrichtigung_ruhe_bis", z.benachrichtigung_ruhe_bis, { typ: "zeit", leerNull: true })}
         ${this._feld(tr("Dieselbe Meldung höchstens alle"), "benachrichtigung_abstand_min", z.benachrichtigung_abstand_min, { typ: "zahl", min: 0, max: 1440, einheit: tr("Min."), hinweis: tr("Gleiche Meldungen desselben Rollladens kommen nicht öfter. Meldungen mehrerer Rollläden zur selben Zeit kommen als eine Nachricht.") })}
         ${this._feld(tr("Ausfall melden nach"), "benachrichtigung_ausfall_min", z.benachrichtigung_ausfall_min, { typ: "zahl", min: 1, max: 1440, einheit: tr("Min."), hinweis: tr("So lange muss eine eingetragene Entität fehlen oder nicht verfügbar sein. Gemeldet wird einmal je Ausfall.") })}
-      </div>`, { icon: "🔔" });
+      </div></fieldset>`, { icon: "🔔" });
   }
 
   _bnListe(el) {
@@ -6569,12 +6831,12 @@ export class ShuttermindPanel extends HTMLElement {
       <div>${this._zReiter([
         ["allgemein", tr("⚙️ Allgemein"), `${this._karte(tr("Standort und Feiertage"), tr("Für Wochenenden/Feiertage im Zeit-Modus und für benannte Feiertage im Sonderzeitraum."),
       `<div class="raster">
-        ${this._feld(tr("Land"), "land", z.land, { hinweis: tr("Zweistelliger Ländercode, z. B. DE, AT, CH.") })}
-        ${this._auswahl(tr("Bundesland"), "bundesland", z.bundesland || "", laender, { hinweis: tr("Bestimmt regionale Feiertage (z. B. Fronleichnam).") })}</div>`, { icon: "📍" })}${this._karte(tr("Jahreszeit"), tr("So wird zwischen Sommer- und Winter-Plan unterschieden, wenn „Automatisch“ gewählt ist. Die Außentemperatur dafür steht in der Karte „Wetterstation“."),
+        ${this._auswahl(tr("Land"), "land", String(z.land || "").toUpperCase(), landOptionen(z.land, this._info?.land_vorgabe), { hinweis: tr("Bestimmt die gesetzlichen Feiertage. Ein anderes Land steht nicht in der Liste? Dann wähle das nächstgelegene; die Feiertage lassen sich im Sonderzeitraum auch als Datum angeben.") })}
+        ${this._auswahl(tr("Bundesland"), "bundesland", z.bundesland || "", laender, { hinweis: tr("Bestimmt regionale Feiertage (z. B. Fronleichnam).") })}</div>`, { icon: "📍" })}${this._karte(tr("Jahreszeit"), tr("So wird zwischen Sommer- und Winter-Plan unterschieden, wenn „Automatisch“ gewählt ist. Die Außentemperatur dafür steht im Reiter „Wetter“, Karte „Wetterstation“."),
       `<div class="raster">
         ${this._feld(tr("Sommer ab Tageslänge"), "jahreszeit.sommer_ab_h", z.jahreszeit.sommer_ab_h, { typ: "zahl", min: 0, max: 24, einheit: tr("Std."), hinweis: tr("Ab dieser Tageslänge (Sonnenaufgang bis ‑untergang) ist Sommer.") })}
         ${this._feld(tr("Winter bis Tageslänge"), "jahreszeit.winter_bis_h", z.jahreszeit.winter_bis_h, { typ: "zahl", min: 0, max: 24, einheit: tr("Std."), hinweis: tr("Bis zu dieser Tageslänge ist Winter.") })}
-        ${this._feld(tr("Temperatur-Schwelle"), "jahreszeit.temperatur_schwelle", z.jahreszeit.temperatur_schwelle, { typ: "zahl", min: -30, max: 50, einheit: "°C", hinweis: tr("Dazwischen: ab dieser 7-Tage-Durchschnittstemperatur ist Sommer.") })}</div>`, { icon: "🌡" })}${this._htmlAnsicht(z)}`],
+        ${this._feld(tr("Temperatur-Schwelle"), "jahreszeit.temperatur_schwelle", z.jahreszeit.temperatur_schwelle, { typ: "zahl", min: -30, max: 50, einheit: "°C", hinweis: tr("Liegt die Tageslänge zwischen den beiden Werten, entscheidet die 7-Tage-Durchschnittstemperatur: ab dieser Schwelle ist Sommer.") })}</div>`, { icon: "🌡" })}${this._htmlAnsicht(z)}`],
         ["wetter", tr("🌤️ Wetter"), `${this._karte(tr("Wetterstation"), tr("Alle Wettersensoren an einer Stelle. Einmal hier festgelegt gelten sie für alle Rollläden; einzelne Rollläden können im jeweiligen Modus eigene Sensoren eintragen. Nur eintragen, was du nutzt."),
       `<h4 class="zwischen">${tr("Temperatur und Helligkeit")}</h4>
       <div class="raster thema">
@@ -6600,7 +6862,7 @@ export class ShuttermindPanel extends HTMLElement {
       <h4 class="zwischen">${tr("Wetterwarnungen")}</h4>
       ${this._warnListe("wetter_warn_entities", z, tr("Noch kein Warnsensor. Z. B. die NINA-Warnungen (binary_sensor.warning_…); Shuttermind liest die zugehörige Überschrift selbst."))}
       ${this._nurExperte(`<h4 class="zwischen">${tr("Stichwörter je Warnart")}</h4>
-      <p class="hinweis">${tr("Mit mindestens einem Warnsensor legt Shuttermind am Gerät „Shuttermind“ je Art einen Sensor an („Warnung Sturm“, „Warnung Frost“ …), nutzbar als Bedingung eines Begrenzers und in Automationen. Sturm, Gewitter und Starkregen gelten auch für den Haken „Auch bei einer Wetterwarnung“ im Wetterschutz. Hagel zählt beim Wetterschutz-Auslöser „Hagel“ immer. Mehrere Stichwörter mit Komma trennen, leer = Vorgabe (grau).")}</p>
+      <p class="hinweis">${tr("Mit mindestens einem Warnsensor legt Shuttermind am Gerät „Shuttermind“ je Art einen Sensor an („Warnung Sturm“, „Warnung Frost“ …), nutzbar als Bedingung einer Grenze/Sperre und in Automationen. Sturm, Gewitter und Starkregen gelten auch für den Haken „Auch bei einer Wetterwarnung“ im Wetterschutz. Hagel zählt beim Wetterschutz-Auslöser „Hagel“ immer. Mehrere Stichwörter mit Komma trennen, leer = Vorgabe (grau).")}</p>
       <div class="raster">
         ${this._feld(tr("Hagel"), "wetter_stichwort", z.wetter_stichwort, { placeholder: tr("Hagel") })}
         ${WARN_ARTEN.map(([art, name, vorgabe]) => this._feld(tr(name), `wetter_stichwoerter.${art}`, z.wetter_stichwoerter?.[art], { placeholder: vorgabe })).join("")}
@@ -6613,21 +6875,22 @@ export class ShuttermindPanel extends HTMLElement {
         ${this._feld(tr("Abstand zwischen Rollläden"), "mindestabstand_global_s", z.mindestabstand_global_s, { typ: "zahl", min: 0, max: 10, einheit: tr("Sek."), hinweis: tr("Über alle Rollläden hinweg. Schützt Funkempfänger, die gleichzeitige Befehle verschlucken. Nichts geht verloren.") })}
       </div><div class="raster thema">
         ${this._feld(tr("Position prüfen nach"), "verifikation_s", z.verifikation_s, { typ: "zahl", min: 0, max: 3600, einheit: tr("Sek."), hinweis: tr("Nach einer Fahrt wird geprüft, ob die Position erreicht wurde. 0 = nicht prüfen.") })}
+        ${this._nurExperte(this._feld(tr("Stopp-Probe: Schritt"), "stopp_probe_prozent", z.stopp_probe_prozent, { typ: "zahl", min: 0, max: 20, einheit: "%", hinweis: tr("Bleibt ein Rollladen mit Bedienung am Antrieb vor seinem Ziel stehen, fährt Shuttermind so viel weiter, um Handstopp und Hindernis zu unterscheiden: Folgt er, war er nur angehalten, und Shuttermind fährt zurück und wertet es als Handbedienung. Kommt er nicht weiter, ist es ein Hindernis. 0 = aus. Die Probe fährt auch bei Frost; erst wenn sie nicht weiterkommt, gilt der Frostfall.") }), z.stopp_probe_prozent !== 5)}
         ${this._feld(tr("Wiederholungen"), "verifikation_versuche", z.verifikation_versuche, { typ: "zahl", min: 0, max: 5, hinweis: tr("So oft wird der Befehl wiederholt, wenn die Position verfehlt wurde – auch wenn sich der Rollladen ein Stück bewegt hat. Danach wird nicht weiter versucht, es kommt das Ereignis „shuttermind_cover_failed“.") })}
       </div><div class="raster thema">
         ${this._feld(tr("Frost bis"), "frost_grenze", z.frost_grenze, { typ: "zahl", min: -30, max: 20, einheit: "°C", hinweis: tr("Bei dieser Außentemperatur (Karte „Wetterstation“) oder darunter kann ein Rollladen festfrieren. Erreicht er sein Ziel nicht, fährt Shuttermind nicht gleich nach, sondern meldet „vermutlich festgefroren“ (Benachrichtigung „Fahrt fehlgeschlagen“) und versucht es erst nach den Pausen wieder. Ohne Außentemperatur gilt nie Frost.") })}
         ${this._nurExperte(this._feld(tr("Frost: erste Pause"), "frost_pause_min", z.frost_pause_min, { typ: "zahl", min: 1, max: 1440, einheit: tr("Min."), hinweis: tr("So lange wird nach dem Fehlschlag gewartet. Bei jedem weiteren Fehlschlag verdoppelt sich die Pause (30, 60, 120, 240 Minuten …).") }), abweichend(z.frost_pause_min, 30))}
         ${this._nurExperte(this._feld(tr("Frost: schnelle Wiederholungen"), "frost_schnell", z.frost_schnell, { typ: "zahl", min: 0, max: 5, hinweis: tr("Wiederholungen gleich nach der Prüfzeit, bevor die Pausen beginnen. Standard 0: gegen einen festgefrorenen Rollladen nicht anfahren (schont Motor und Behang).") }), abweichend(z.frost_schnell, 0))}
-        ${this._nurExperte(this._feld(tr("Frost: verzögerte Versuche"), "frost_versuche", z.frost_versuche, { typ: "zahl", min: 0, max: 10, hinweis: tr("Wie oft nach den Pausen noch versucht wird (zum Antauen). 0 = gleich aufgeben.") }), abweichend(z.frost_versuche, 4))}</div>${this._nurExperte(`<h4 class="zwischen">${tr("Erkennung der Handbedienung")}</h4><p class="hinweis">${tr("Nur für Rollläden, die Handbedienung an den Rückmeldungen des Antriebs erkennen.")}</p><div class="raster thema">
+        ${this._nurExperte(this._feld(tr("Frost: verzögerte Versuche"), "frost_versuche", z.frost_versuche, { typ: "zahl", min: 0, max: 10, hinweis: tr("Wie oft nach den Pausen noch versucht wird (zum Antauen). 0 = gleich aufgeben.") }), abweichend(z.frost_versuche, 4))}</div>${this._nurExperte(`<h4 class="zwischen">${tr("Erkennung der Handbedienung")}</h4><p class="hinweis">${tr("Nur für Rollläden, die auch am Antrieb selbst bedient werden.")}</p><div class="raster thema">
         ${this._feld(tr("Nachmeldungen nach Fahrtende"), "nachlauf_meldung_s", z.nachlauf_meldung_s, { typ: "zahl", min: 0, max: 120, einheit: tr("Sek."), hinweis: tr("So lange nach dem Ende einer Fahrt zählen weitere Positionsmeldungen nicht als Handbedienung.") })}
         ${this._feld(tr("Späte Positionsmeldungen bis"), "spaete_meldung_min", z.spaete_meldung_min, { typ: "zahl", min: 0, max: 120, einheit: tr("Min."), hinweis: tr("Meldet der Antrieb noch „fährt“ und korrigiert nur die Position, gehört das bis zu dieser Zeit nach dem Befehl zur eigenen Fahrt.") })}</div>
-      <h4 class="zwischen">${tr("Positionssprünge ohne Befehl")}</h4><p class="hinweis">${tr("Manche Antriebe melden kurz eine falsche Position und springen zurück (z. B. Velux an der KLF200). Shuttermind zählt solche Sprünge und empfiehlt dann „Handbedienung erkennen an: Befehlen in Home Assistant“.")}</p><div class="raster thema">
+      <h4 class="zwischen">${tr("Positionssprünge ohne Befehl")}</h4><p class="hinweis">${tr("Manche Antriebe melden kurz eine falsche Position und springen zurück (z. B. Velux an der KLF200). Shuttermind zählt solche Sprünge und empfiehlt dann „Nur über Home Assistant“ bei „Wie wird dieser Rollladen bedient?“.")}</p><div class="raster thema">
         ${this._feld(tr("Sprung ab"), "sprung_schwelle_prozent", z.sprung_schwelle_prozent, { typ: "zahl", min: 5, max: 100, einheit: "%", hinweis: tr("So weit muss die gemeldete Position ohne Befehl springen.") })}
         ${this._feld(tr("Zurück binnen"), "sprung_rueckkehr_s", z.sprung_rueckkehr_s, { typ: "zahl", min: 5, max: 600, einheit: tr("Sek."), hinweis: tr("Kommt die alte Position in dieser Zeit wieder, war es ein Sprung; sonst eine echte Fahrt.") })}
         ${this._feld(tr("Hinweis ab"), "sprung_hinweis_anzahl", z.sprung_hinweis_anzahl, { typ: "zahl", min: 0, max: 100, einheit: tr("Sprüngen"), hinweis: tr("So viele Sprünge im Zeitraum lösen den Plausibilitätshinweis aus. 0 = kein Hinweis.") })}
         ${this._feld(tr("Zeitraum"), "sprung_hinweis_tage", z.sprung_hinweis_tage, { typ: "zahl", min: 1, max: 30, einheit: tr("Tage") })}</div>
-      <h4 class="zwischen">${tr("Antriebstest")}</h4><div class="raster thema">
-        ${this._feld(tr("Beobachten"), "antriebstest_beobachten_s", z.antriebstest_beobachten_s, { typ: "zahl", min: 30, max: 900, einheit: tr("Sek."), hinweis: tr("So lange beobachtet der Antriebstest den stehenden Rollladen auf Meldungen ohne Befehl.") })}
+      <h4 class="zwischen">${tr("Messfahrt")}</h4><div class="raster thema">
+        ${this._feld(tr("Beobachten"), "antriebstest_beobachten_s", z.antriebstest_beobachten_s, { typ: "zahl", min: 30, max: 900, einheit: tr("Sek."), hinweis: tr("So lange beobachtet die Messfahrt den stehenden Rollladen auf Meldungen ohne Befehl.") })}
         ${this._feld(tr("Anderes Cover beobachten"), "antriebstest_fremd_s", z.antriebstest_fremd_s, { typ: "zahl", min: 30, max: 600, einheit: tr("Sek."), hinweis: tr("So lange je Fahrt des anderen Covers (hin und zurück).") })}</div>`, ['nachlauf_meldung_s', 'spaete_meldung_min', ...Object.keys(ZENTRALE_SPRUNG_VORGABEN)].some((k) => abweichend(z[k], { nachlauf_meldung_s: 10, spaete_meldung_min: 30, ...ZENTRALE_SPRUNG_VORGABEN }[k])))}`, { icon: "📡" })}`],
         ["meldungen", tr("🔔 Alarme & Meldungen"), `${this._htmlAlarme(z)}${this._htmlBenachrichtigung(z)}`],
         ["protokoll", tr("📜 Protokoll"), `${this._pb && this._zTab === "protokoll" ? this._htmlProtokollbuch() : ""}${this._karte(tr("Aufbewahrung"), tr("Alles, was die Rollläden tun und erkennen, steht im Protokoll oben, eine Datei je Tag im Ordner shuttermind_protokoll der Home-Assistant-Konfiguration."),
@@ -6656,9 +6919,9 @@ export class ShuttermindPanel extends HTMLElement {
   /** Reiter der Einstellungen: alle Inhalte stehen im Dokument, sichtbar ist nur der gewählte. */
   _zReiter(reiter) {
     const aktiv = reiter.some(([k]) => k === this._zTab) ? this._zTab : reiter[0][0];
-    const nav = reiter.map(([k, t]) => `<button class="tab ${aktiv === k ? "aktiv" : ""}" data-aktion="z-tab" data-tab="${k}">${t}</button>`).join("");
+    const nav = reiter.map(([k, t]) => `<button class="tab ${aktiv === k ? "aktiv" : ""}" data-aktion="z-tab" data-tab="${k}" title="${esc(t)}">${reiterInhalt(t)}</button>`).join("");
     const panels = reiter.map(([k, , html]) => `<div class="tab-inhalt stapel" data-z-panel="${k}" ${aktiv === k ? "" : "hidden"}>${html}</div>`).join("");
-    return `<nav class="tabs">${nav}</nav>${panels}`;
+    return `<nav class="tabs tabs-symbole">${nav}</nav>${panels}`;
   }
 
   // ----- Sichern und Wiederherstellen ---------------------------------------------------------------------------
@@ -6696,7 +6959,7 @@ export class ShuttermindPanel extends HTMLElement {
       : "";
     return `<p class="klein">${esc(tr("Sicherung vom {datum}, Version {version}", { datum: p.erstellt ? new Date(p.erstellt).toLocaleString(ORTSFORMAT) : tr("unbekannt"), version: p.version }))}${p.anderes_system ? `, ${tr("von einem anderen System")}` : ""}.</p>
       <h4 class="zwischen">${tr("Was soll wiederhergestellt werden?")}</h4>${auswahl}
-      <p class="hinweis">${tr("Rollläden, die nicht in der Sicherung stehen, bleiben unangetastet.")} ${p.anderes_system ? tr("Alle wiederhergestellten Rollläden starten im Testbetrieb.") : tr("Vorhandene Rollläden behalten ihren Testbetrieb-Schalter, neu angelegte starten im Testbetrieb.")}</p>
+      <p class="hinweis">${tr("Rollläden, die nicht in der Sicherung stehen, bleiben unangetastet.")} ${p.anderes_system ? tr("Alle wiederhergestellten Rollläden starten im Probebetrieb.") : tr("Vorhandene Rollläden behalten ihren Probebetrieb-Schalter, neu angelegte starten im Probebetrieb.")}</p>
       ${zuordnen}
       ${p.offen?.length ? `<div class="meldung warn">${p.offen.length === 1 ? tr("Noch eine Entität zuordnen oder weglassen.") : tr("Noch {n} Entitäten zuordnen oder weglassen.", { n: p.offen.length })}</div>` : ""}
       ${(p.hinweise || []).map((h) => `<div class="meldung warn">${esc(h)}</div>`).join("")}
@@ -6849,6 +7112,48 @@ export class ShuttermindPanel extends HTMLElement {
 
   // --- Ereignisse verdrahten ---------------------------------------------------------------------------------------------------------------------
 
+  /**
+   * Auf Touch-Geräten zeigt der Browser die Auswahl eines Felds mit Vorschlägen als Leiste über der Tastatur.
+   * Hier steht sie stattdessen als Liste direkt unter dem Feld (gefiltert nach dem, was getippt wird).
+   */
+  _vorschlaege() {
+    if (!window.matchMedia?.("(pointer: coarse)")?.matches) return;
+    const wurzel = this._root;
+    wurzel.querySelectorAll("input[list]").forEach((eingabe) => {
+      const id = eingabe.getAttribute("list");
+      const optionen = [...wurzel.querySelectorAll(`datalist[id="${id}"] option`)].map((o) => ({ wert: o.value, name: o.getAttribute("label") || "" }));
+      eingabe.removeAttribute("list");
+      let box = null;
+      const zu = () => { box?.remove(); box = null; };
+      const zeige = () => {
+        zu();
+        const q = eingabe.value.trim().toLowerCase();
+        const treffer = optionen.filter((t) => !q || t.wert.toLowerCase().includes(q) || t.name.toLowerCase().includes(q)).slice(0, 40);
+        if (!treffer.length || (treffer.length === 1 && treffer[0].wert === eingabe.value)) return;
+        box = document.createElement("div");
+        box.className = "vorschlaege";
+        box.setAttribute("role", "listbox");
+        for (const t of treffer) {
+          const zeile = document.createElement("div");
+          zeile.className = "vorschlag";
+          zeile.setAttribute("role", "option");
+          zeile.innerHTML = `<b>${esc(t.wert)}</b>${t.name ? `<span>${esc(t.name)}</span>` : ""}`;
+          zeile.addEventListener("mousedown", (ev) => ev.preventDefault()); // das Feld behält den Fokus
+          zeile.addEventListener("click", () => {
+            eingabe.value = t.wert;
+            zu();
+            eingabe.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+          box.append(zeile);
+        }
+        eingabe.insertAdjacentElement("afterend", box);
+      };
+      eingabe.addEventListener("focus", zeige);
+      eingabe.addEventListener("input", zeige);
+      eingabe.addEventListener("blur", () => setTimeout(zu, 200));
+    });
+  }
+
   _verdrahte() {
     const wurzel = this._root;
     wurzel.querySelectorAll("[data-aktion]").forEach((el) => {
@@ -6904,7 +7209,7 @@ export class ShuttermindPanel extends HTMLElement {
       });
     });
     wurzel.querySelectorAll("[data-rf-griff]").forEach((el) => {
-      el.addEventListener("pointerdown", (ev) => this._rfZiehen(ev, Number(el.getAttribute("data-rf-griff"))));
+      el.addEventListener("pointerdown", (ev) => this._rfZiehen(ev, Number(el.getAttribute("data-rf-griff")), el.getAttribute("data-rf-art") || ""));
     });
     wurzel.querySelectorAll("details[data-abschnitt]").forEach((el) => {
       el.addEventListener("toggle", () => {
@@ -6974,6 +7279,8 @@ export class ShuttermindPanel extends HTMLElement {
       case "as-ende": this._ansicht = "liste"; this._fehler = []; this._zeichne(); return;
       case "as-fahrzeit": this._bearbeiten(this._as.neueId); this._setzeTab("testen"); return;
       case "zum-antriebstest": this._setzeTab("testen"); return;
+      case "testbetrieb-schalten": this._testbetriebSchalten(el.getAttribute("data-id"), el.getAttribute("data-an") === "1"); return;
+      case "antriebstest-karte": this._bearbeiten(el.getAttribute("data-id")); this._setzeTab("testen"); return;
       case "neu": this._neu(); return;
       case "neu-laden": this._ladeVersuche = 0; this._laden(); return;
       case "gruppe-bearbeiten": this._gruppeOeffnen(el.getAttribute("data-id")); return;
@@ -7095,6 +7402,7 @@ export class ShuttermindPanel extends HTMLElement {
       case "test-nach-wechsel": this._testNachWechsel = el.checked; return;
       case "alarm-neu": case "alarm-weg": case "alarm-hoch": case "alarm-runter": case "alarm-rollladen": case "alarm-markise": this._alarmAktion(aktion, daten); return;
       case "zentrale": this._wh = null; this._zentraleOeffnen(); return;
+      case "noch-zu-tun": this._wh = null; this._zentraleOeffnen().then(() => { this._zTab = el.getAttribute("data-tab") || "allgemein"; this._zeichne(); }); return;
       case "z-tab":
         this._zTab = el.getAttribute("data-tab");
         if (this._zTab === "protokoll") this._pbOeffnen();
@@ -7212,7 +7520,7 @@ export class ShuttermindPanel extends HTMLElement {
     }
     const strukturell =
       /modi\.\d+\.(symbol|farbe)$/.test(pfad) ||
-      /\.(aktion|typ|kontakt_id|jahreszeit_modus|art|verknuepfung|aktiv|name|wert|versatz_min|versatz_tage|fruehestens|spaetestens|position|zufall_min|jaehrlich)$/.test(pfad) ||
+      /\.(aktion|typ|kontakt_id|jahreszeit_modus|sommer_wie_winter|art|verknuepfung|aktiv|name|wert|versatz_min|versatz_tage|fruehestens|spaetestens|position|zufall_min|jaehrlich)$/.test(pfad) ||
       /\.auffahren\.(aktiv|frei\.art)$|\.zufahren\.alternative_position$|\.ende_ereignisse\.\d+$|\.max_stunden$|\.wandschalter\.\d+\.(auf|zu)(_lang)?_entity$|\.wandschalter\.\d+\.(aktionen|rollen)\.|\.wandschalter_fahren$|\.spielschutz\.aktiv$|\.gueltig_bis$|\.ende_art$|\.karte_bestaetigen$|\.sperr_richtung$|\.sperr_wetter$|\.bei_warnung$|\.(min|max|fest)_position$|\.regeln\.\d+\.[a-z_]+$|\.geometrie\.ausrichtung$|\.lux_entity$|\.(ausloesen|freigeben)$|\.(position|schwelle_innen|schwelle_aussen|halten_innen|halten_aussen|verzoegerung_zu_min|verzoegerung_auf_min)$/.test(pfad) ||
       pfad.startsWith("cover.") || pfad === "name" || pfad === "expertenmodus" || pfad === "experimentell" || pfad === "standardposition" || pfad === "cover.entity_id" || pfad === "sperr_entity" ||
       /(entity_id|jahreszeit_entitaet|warn_entities\.\d+)$/.test(pfad);
@@ -7245,6 +7553,21 @@ export class ShuttermindPanel extends HTMLElement {
 
 // --- Englisch (Schlüssel = deutscher Text) ----------------------------------------------------------------
 export const EN = {
+  "Neustart nötig (läuft noch: {commit})": "Restart needed (still running: {commit})",
+  "Neustart nötig": "Restart needed",
+  "Hitze": "Heat",
+  "Bestimmt die gesetzlichen Feiertage. Ein anderes Land steht nicht in der Liste? Dann wähle das nächstgelegene; die Feiertage lassen sich im Sonderzeitraum auch als Datum angeben.": "Determines the public holidays. Your country not in the list? Pick the nearest one; in a special period you can also enter holidays as dates.",
+  "– Standard von Home Assistant –": "– Home Assistant default –",
+  "Ohne „Shuttermind fährt den Rollladen auf Tastendruck“ pausiert die Taste nur die Automatik; diese Aktionen gelten dann nicht.": "Without “Shuttermind moves the shutter on a key press” the key only pauses the automation; these actions do not apply then.",
+  "Ein <b>Modus</b> ist eine Regel, die dem Rollladen sagt, was er tun soll (z. B. Zeit, Hitzeschutz, Wetterschutz). Wollen mehrere gleichzeitig etwas, gewinnt der oberste. Die Vorbelegung passt für die meisten Räume; zum Ändern am Griff ⠿ ziehen oder mit ▲▼ verschieben.": "A <b>mode</b> is a rule that tells the shutter what to do (e.g. Time, Heat protection, Weather protection). If several want something at once, the top one wins. The preset suits most rooms; to change it drag the handle ⠿ or use ▲▼.",
+  "Modi – der oberste gewinnt": "Modes – the top one wins",
+  "Dafür braucht Shuttermind einen Helligkeitssensor (Lux) und die Außentemperatur; beide gelten für alle Rollläden und werden nur einmal eingetragen (Einstellungen → Reiter „Wetter“). Ohne sie fährt dieser Modus nie.": "This needs a brightness sensor (lux) and the outdoor temperature; both apply to all shutters and are entered only once (settings → “Weather” tab). Without them this mode never moves.",
+  "Dafür braucht es mindestens einen Wettersensor (z. B. Wind, Regen oder eine Warnung); sie gelten für alle Rollläden und werden nur einmal eingetragen (Einstellungen → Reiter „Wetter“). Ohne Sensor löst der Schutz nie aus.": "This needs at least one weather sensor (e.g. wind, rain or a warning); they apply to all shutters and are entered only once (settings → “Weather” tab). Without a sensor the protection never triggers.",
+  "Im Sommer genauso fahren (Sommer-Plan wie Winter-Plan)": "Drive the same way in summer (summer schedule like winter schedule)",
+  "Sonst gilt im Sommer der eigene Sommer-Plan (siehe Reiter unten).": "Otherwise the summer schedule of its own applies in summer (see tab below).",
+  "Der Sommer-Plan ist ausgeschaltet: Im Sommer fährt dieser Modus nicht. Schalte ihn unten im Reiter „Sommer-Plan“ ein oder setze den Haken oben.": "The summer schedule is switched off: in summer this mode does not move. Switch it on below in the “Summer schedule” tab or tick the box above.",
+  "Wie im Winter-Plan": "Same as winter schedule",
+  "An: Der Sommer-Plan übernimmt alle Einstellungen des Winter-Plans (auch spätere Änderungen). Aus: Du stellst ihn getrennt ein.": "On: the summer schedule takes over all settings of the winter schedule (later changes too). Off: you set it separately.",
   "Zeit": "Time",
   "Auf und zu nach Uhrzeit oder Sonne.": "Open and close by clock or sun.",
   "Fährt abends zu und morgens wieder auf – nach Sonnenstand oder Uhrzeit, getrennt für Winter und Sommer, am Wochenende auf Wunsch später.": "Closes in the evening and opens again in the morning – by sun position or clock, separately for winter and summer, later at weekends if you like.",
@@ -7258,14 +7581,14 @@ export const EN = {
   "Bleibt zu, bis jemand ihn aufhebt.": "Stays closed until someone lifts it.",
   "Fährt zu festen Zeiten zu und bleibt zu, bis jemand ihn aufhebt – durch Öffnen von Hand, per Schalter, Reset oder automatisch zu einer Uhrzeit (z. B. Kinderzimmer).": "Closes at fixed times and stays closed until someone lifts it – by opening by hand, by switch, reset or automatically at a time (e.g. children's room).",
   "Schlafmodus": "Sleep mode",
-  "Der Schlafmodus ist jetzt Teil des Begrenzers (Feste Position).": "Sleep mode is now part of the limiter (fixed position).",
+  "Der Schlafmodus ist jetzt Teil der Grenze/Sperre (Feste Position).": "Sleep mode is now part of the limit/lock (fixed position).",
   "Hitzeschutz": "Heat protection",
   "Schatten bei Sonne und Hitze.": "Shade in sun and heat.",
   "Fährt bei starker Sonne und Hitze auf eine niedrige Position und entspannt, wenn es wieder dunkler wird – nach der Klarheit des Himmels (Helligkeit im Verhältnis zum Klarhimmel-Wert) und der Sonnenhöhe. Fährt nie von selbst auf.": "Moves to a low position in strong sun and heat and relaxes when it gets darker again – based on the clarity of the sky (brightness relative to the clear-sky value) and the height of the sun. Never opens on its own.",
   "Wetterschutz": "Weather protection",
   "Schützt bei Sturm, Regen, Hagel.": "Protects in storm, rain, hail.",
   "Fährt bei Sturm, Regen, Gewitter oder Hagel auf eine je Auslöser eingestellte Position – mit Freigabe-Schwellen und Ruhezeiten, damit nichts hin- und herfährt. Stelle ihn in der Modus-Liste weit nach oben.": "In storm, rain, thunderstorm or hail moves to a position set per trigger – with release thresholds and quiet times so nothing moves back and forth. Place it high up in the mode list.",
-  "Begrenzer": "Limiter",
+  "Grenze/Sperre": "Limit/lock",
   "Feste Position, Grenze oder Sperre.": "Fixed position, limit or block.",
   "Hält eine feste Position (z. B. Mittagsschlaf) oder begrenzt den Rollladen auf einen Bereich mit Mindest- und/oder Höchstposition (z. B. Katzenschutz) oder sperrt automatische Fahrten (z. B. Frost) – per Schalter, optional nur wenn eine Bedingung erfüllt ist.": "Holds a fixed position (e.g. midday nap) or limits the roller shutter to a range with minimum and/or maximum position (e.g. cat protection) or blocks automatic movements (e.g. frost) – by switch, optionally only while a condition is met.",
   "folgt dem Reiter „Fenster“": "follows the “Window” tab",
@@ -7307,11 +7630,11 @@ export const EN = {
   "Deine Rollläden sind nicht weg, sie konnten gerade nur nicht abgefragt werden.": "Your roller shutters are not gone, they just could not be queried.",
   "Willkommen bei Shuttermind!": "Welcome to Shuttermind!",
   "Noch kein Rollladen angelegt. So geht es los:": "No roller shutter created yet. How to start:",
-  "öffnen und Bundesland sowie Außentemperatur-Sensor eintragen.": "open them and enter state/region and outdoor temperature sensor.",
+  "öffnen: im Reiter „Allgemein“ das Bundesland wählen, im Reiter „Wetter“ den Außentemperatur-Sensor eintragen.": "open: choose the state/region on the “General” tab and enter the outdoor temperature sensor on the “Weather” tab.",
   "Der Assistent fragt der Reihe nach, was der Rollladen können soll.": "The assistant asks step by step what the roller shutter should do.",
-  "Neue Rollläden starten im <b>Testbetrieb</b>: Es wird berechnet und angezeigt, aber noch nicht gefahren.": "New roller shutters start in <b>test mode</b>: everything is calculated and shown, but nothing moves yet.",
-  "Staffelung {s} s": "Staggering {s} s",
-  "keine Staffelung": "no staggering",
+  "Neue Rollläden starten im <b>Probebetrieb</b>: Es wird berechnet und angezeigt, aber noch nicht gefahren.": "New roller shutters start in <b>trial mode</b>: everything is calculated and shown, but nothing moves yet.",
+  "Versetzt fahren {s} s": "Staggered driving {s} s",
+  "nicht versetzt": "no staggered driving",
   "Modi der Gruppe": "Modes of the group",
   "Gruppe": "Group",
   "{namen} fährt bei diesem Alarm auf {position} %. Ein wirkender Wetterschutz geht trotzdem vor.": "{namen} moves to {position} % on this alarm. An active weather protection still takes precedence.",
@@ -7322,7 +7645,7 @@ export const EN = {
   "Noch kein Alarm-Eingang.": "No alarm input yet.",
   "gibt es in Home Assistant gerade nicht": "currently does not exist in Home Assistant",
   "Home Assistant hat keinen Benachrichtigungsdienst. Richte z. B. die Companion-App oder Pushover ein.": "Home Assistant has no notification service. Set up e.g. the Companion app or Pushover.",
-  "Mit mindestens einem Warnsensor legt Shuttermind am Gerät „Shuttermind“ je Art einen Sensor an („Warnung Sturm“, „Warnung Frost“ …), nutzbar als Bedingung eines Begrenzers und in Automationen. Sturm, Gewitter und Starkregen gelten auch für den Haken „Auch bei einer Wetterwarnung“ im Wetterschutz. Hagel zählt beim Wetterschutz-Auslöser „Hagel“ immer. Mehrere Stichwörter mit Komma trennen, leer = Vorgabe (grau).": "With at least one warning sensor, Shuttermind creates a sensor per kind on the “Shuttermind” device (storm warning, frost warning …), usable as a limiter condition and in automations. Storm, thunderstorm and heavy rain also apply to the option “also on a weather warning” in weather protection. Hail always counts for the “Hail” trigger of weather protection. Separate several keywords with commas, empty = default (grey).",
+  "Mit mindestens einem Warnsensor legt Shuttermind am Gerät „Shuttermind“ je Art einen Sensor an („Warnung Sturm“, „Warnung Frost“ …), nutzbar als Bedingung einer Grenze/Sperre und in Automationen. Sturm, Gewitter und Starkregen gelten auch für den Haken „Auch bei einer Wetterwarnung“ im Wetterschutz. Hagel zählt beim Wetterschutz-Auslöser „Hagel“ immer. Mehrere Stichwörter mit Komma trennen, leer = Vorgabe (grau).": "With at least one warning sensor, Shuttermind creates a sensor per kind on the “Shuttermind” device (storm warning, frost warning …), usable as a limit/lock condition and in automations. Storm, thunderstorm and heavy rain also apply to the option “also on a weather warning” in weather protection. Hail always counts for the “Hail” trigger of weather protection. Separate several keywords with commas, empty = default (grey).",
   "Stichwörter je Warnart": "Keywords per warning kind",
   "Sturm": "Storm",
   "Regen": "Rain",
@@ -7352,20 +7675,20 @@ export const EN = {
   "eingefahren": "retracted",
   "fährt aus": "extending",
   "fährt ein": "retracting",
-  "Ein Alarm fährt Rollläden auf eine feste Position und überstimmt alle Modi und die Handbedienung; Begrenzer-Grenzen und Fenster-Einstellung überstimmt er nur, wenn du es beim Eingang so einstellst. Gelten mehrere Alarme gleichzeitig, bestimmt der oberste in der Liste die Position. Ist der Alarm vorbei, rechnet die Automatik neu.": "An alarm moves roller shutters to a fixed position and overrides all modes and manual operation; it overrides limiter limits and the window setting only if you set that on the input. If several alarms apply at once, the topmost in the list decides the position. When the alarm is over, the automation recalculates.",
+  "Ein Alarm fährt Rollläden auf eine feste Position und überstimmt alle Modi und die Handbedienung; Grenze/Sperre-Grenzen und Fenster-Einstellung überstimmt er nur, wenn du es beim Eingang so einstellst. Gelten mehrere Alarme gleichzeitig, bestimmt der oberste in der Liste die Position. Ist der Alarm vorbei, rechnet die Automatik neu.": "An alarm moves roller shutters to a fixed position and overrides all modes and manual operation; it overrides limit/lock limits and the window setting only if you set that on the input. If several alarms apply at once, the topmost in the list decides the position. When the alarm is over, the automation recalculates.",
   "Bei dieser Außentemperatur (Karte „Wetterstation“) oder darunter kann ein Rollladen festfrieren. Erreicht er sein Ziel nicht, fährt Shuttermind nicht gleich nach, sondern meldet „vermutlich festgefroren“ (Benachrichtigung „Fahrt fehlgeschlagen“) und versucht es erst nach den Pausen wieder. Ohne Außentemperatur gilt nie Frost.": "At this outdoor temperature (“Weather station” card) or below a roller shutter can freeze stuck. If it does not reach its target, Shuttermind does not retry right away but reports “probably frozen” (notification “movement failed”) and tries again only after the pauses. Without an outdoor temperature there is never frost.",
   "An: Ein offenes Fenster ändert den Alarm nicht – z. B. bei Einbruch bleibt alles zu, auch wenn ein Fenster geöffnet wird. Aus: Die Einstellung aus dem Reiter „Fenster“ gilt auch beim Alarm (feste Position oder Mindestposition bei offenem Fenster, z. B. damit nichts im offenen Fenster einklemmt).": "On: an open window does not change the alarm – e.g. on a break-in everything stays closed even if a window is opened. Off: the setting from the “Window” tab also applies during the alarm (fixed or minimum position with the window open, e.g. so that nothing gets trapped in the open window).",
   "Zeigt alle Feineinstellungen (z. B. Pausen zwischen Fahrten, Frost-Wiederholungen, Erkennung der Handbedienung, Symbole, „Modus festhalten“). Aus: nur das, was man zum Einrichten braucht; ausgeblendete Werte gelten weiter und erscheinen markiert, wenn sie vom Standard abweichen.": "Shows all fine settings (e.g. pauses between movements, frost retries, detection of manual operation, symbols, “hold mode”). Off: only what is needed for setup; hidden values still apply and are shown marked if they differ from the default.",
   "Ab wann Sturm, Gewitter und Regen gelten und wie lange gewartet wird (Hagel kennt nur die Wartezeiten) – für alle Rollläden. Leere Felder = Vorgabe (grau). Ein Rollladen kann im Modus „Wetterschutz“ eigene Werte eintragen; Position und „Auslöser einschalten“ legst du dort fest.": "When storm, thunderstorm and rain apply and how long to wait (hail only has the waiting times) – for all roller shutters. Empty fields = default (grey). A roller shutter can enter its own values in the “Weather protection” mode; you set position and “enable trigger” there.",
   "Die Sicherung enthält die Einstellungen für alle Rollläden und alle Rollläden mit ihren Modi. Nicht enthalten ist der laufende Zustand (Pausen, Schlummermodus, Protokolle). Nicht gespeicherte Änderungen auf dieser Seite sind nicht dabei.": "The backup contains the settings for all roller shutters and all roller shutters with their modes. The running state (pauses, slumber mode, logs) is not included. Unsaved changes on this page are not included.",
-  "Manche Antriebe melden kurz eine falsche Position und springen zurück (z. B. Velux an der KLF200). Shuttermind zählt solche Sprünge und empfiehlt dann „Handbedienung erkennen an: Befehlen in Home Assistant“.": "Some drives briefly report a wrong position and jump back (e.g. Velux on the KLF200). Shuttermind counts such jumps and then recommends “Detect manual operation by: commands in Home Assistant”.",
+  "Manche Antriebe melden kurz eine falsche Position und springen zurück (z. B. Velux an der KLF200). Shuttermind zählt solche Sprünge und empfiehlt dann „Nur über Home Assistant“ bei „Wie wird dieser Rollladen bedient?“.": "Some drives briefly report a wrong position and jump back (e.g. Velux on the KLF200). Shuttermind counts such jumps and then recommends “Only via Home Assistant” for “How is this roller shutter operated?”.",
   "So oft wird der Befehl wiederholt, wenn die Position verfehlt wurde – auch wenn sich der Rollladen ein Stück bewegt hat. Danach wird nicht weiter versucht, es kommt das Ereignis „shuttermind_cover_failed“.": "The command is repeated this often if the position was missed – even if the roller shutter moved part of the way. After that it stops trying and fires the event “shuttermind_cover_failed”.",
   "Zeigt Funktionen, die noch erprobt werden (zurzeit: Markise und Jalousie). Gibt es nur in Beta-Versionen; in einer stabilen Version sind sie aus.": "Shows features still being tried out (currently: awning and venetian blind). Only in beta versions; off in a stable version.",
   "Alle Wettersensoren an einer Stelle. Einmal hier festgelegt gelten sie für alle Rollläden; einzelne Rollläden können im jeweiligen Modus eigene Sensoren eintragen. Nur eintragen, was du nutzt.": "All weather sensors in one place. Once set here they apply to all roller shutters; individual roller shutters can enter their own sensors in the respective mode. Only enter what you use.",
   "Wiederholungen gleich nach der Prüfzeit, bevor die Pausen beginnen. Standard 0: gegen einen festgefrorenen Rollladen nicht anfahren (schont Motor und Behang).": "Retries right after the check time, before the pauses start. Default 0: do not drive against a frozen roller shutter (protects motor and curtain).",
   "Mehrere Rollläden gemeinsam bedienen und mit gemeinsamen Regeln versehen, z. B. alle Dachfenster. Bedient werden sie über die Gruppenkarte im Dashboard.": "Operate several roller shutters together and give them shared rules, e.g. all roof windows. You operate them with the group card on the dashboard.",
   "Alles, was die Rollläden tun und erkennen, steht im Protokoll oben, eine Datei je Tag im Ordner shuttermind_protokoll der Home-Assistant-Konfiguration.": "Everything the roller shutters do and detect is in the log above, one file per day in the shuttermind_protokoll folder of the Home Assistant configuration.",
-  "So wird zwischen Sommer- und Winter-Plan unterschieden, wenn „Automatisch“ gewählt ist. Die Außentemperatur dafür steht in der Karte „Wetterstation“.": "This decides between summer and winter schedule when “Automatic” is selected. The outdoor temperature for it is set in the “Weather station” card.",
+  "So wird zwischen Sommer- und Winter-Plan unterschieden, wenn „Automatisch“ gewählt ist. Die Außentemperatur dafür steht im Reiter „Wetter“, Karte „Wetterstation“.": "This decides between summer and winter schedule when “Automatic” is selected. The outdoor temperature for it is set on the “Weather” tab, card “Weather station”.",
   "So lange bleiben die Einstellungen hinter dem Zahnrad ⚙ in den Dashboard-Karten nach der letzten Bedienung offen. Leer = 60 Sek., 0 = offen lassen.": "The settings behind the gear ⚙ in the dashboard cards stay open this long after the last operation. Empty = 60 s, 0 = keep open.",
   "Gleicht den Lux-Sensor an das Modell des Hitzeschutzes an. Misst er an einem klaren Tag nur 70 % des erwarteten Werts, trage 70 ein. Leer = 100.": "Adapts the lux sensor to the heat protection model. If it measures only 70 % of the expected value on a clear day, enter 70. Empty = 100.",
   "Für Zeitpunkte „Nach der Helligkeit“: So lange muss es durchgehend heller bzw. dunkler sein, damit Wolken und Scheinwerfer nichts auslösen.": "For times “By brightness”: it must be continuously brighter or darker this long, so clouds and headlights trigger nothing.",
@@ -7373,7 +7696,7 @@ export const EN = {
   "Gleiche Meldungen desselben Rollladens kommen nicht öfter. Meldungen mehrerer Rollläden zur selben Zeit kommen als eine Nachricht.": "Identical messages of the same roller shutter are not sent more often. Messages of several roller shutters at the same time arrive as one.",
   "So lange wird nach dem Fehlschlag gewartet. Bei jedem weiteren Fehlschlag verdoppelt sich die Pause (30, 60, 120, 240 Minuten …).": "Waiting time after the failure. The pause doubles with every further failure (30, 60, 120, 240 minutes …).",
   "Meldet der Antrieb noch „fährt“ und korrigiert nur die Position, gehört das bis zu dieser Zeit nach dem Befehl zur eigenen Fahrt.": "If the drive still reports “moving” and only corrects the position, this counts as its own movement up to this time after the command.",
-  "Aus: Die Untergrenze eines aktiven Begrenzers gilt auch beim Alarm (z. B. Brett am Boden für die Luftauslässe der Klimaanlage).": "Off: the lower limit of an active limiter also applies during the alarm (e.g. a board on the floor for the air conditioning outlets).",
+  "Aus: Die Untergrenze einer aktiven Grenze/Sperre gilt auch beim Alarm (z. B. Brett am Boden für die Luftauslässe der Klimaanlage).": "Off: the lower limit of an active limit/lock also applies during the alarm (e.g. a board on the floor for the air conditioning outlets).",
   "Noch kein Warnsensor. Z. B. die NINA-Warnungen (binary_sensor.warning_…); Shuttermind liest die zugehörige Überschrift selbst.": "No warning sensor yet. E.g. the NINA warnings (binary_sensor.warning_…); Shuttermind reads the matching headline itself.",
   "Der Alarm gilt, solange die Entität diesen Zustand hat (Binärsensor: on). Nicht verfügbare Entitäten lösen keinen Alarm aus.": "The alarm applies as long as the entity has this state (binary sensor: on). Unavailable entities do not trigger an alarm.",
   "Nachrichten aufs Handy über die Benachrichtigungsdienste von Home Assistant. Ohne gewählten Dienst wird nichts geschickt.": "Messages to your phone via Home Assistant's notification services. Nothing is sent without a selected service.",
@@ -7386,29 +7709,29 @@ export const EN = {
   "Wie viel das Panel zeigt und wie sich die Dashboard-Karten verhalten. Gilt für alle Benutzer und Geräte.": "How much the panel shows and how the dashboard cards behave. Applies to all users and devices.",
   "Markisen fahren bei jedem Alarm ein; eine andere Position gilt für sie nur, wenn du sie bestätigst.": "Awnings retract on every alarm; another position applies to them only if you confirm it.",
   "Optional: an = Hagel. Hagelwarnungen erkennt Shuttermind zusätzlich über die Warnsensoren unten.": "Optional: on = hail. Shuttermind also detects hail warnings via the warning sensors below.",
-  "Vorhandene Rollläden behalten ihren Testbetrieb-Schalter, neu angelegte starten im Testbetrieb.": "Existing roller shutters keep their test mode switch, newly created ones start in test mode.",
+  "Vorhandene Rollläden behalten ihren Probebetrieb-Schalter, neu angelegte starten im Probebetrieb.": "Existing roller shutters keep their trial mode switch, newly created ones start in trial mode.",
   "Für Hitzeschutz, Jahreszeit (Durchschnitt der letzten 7 Tage) und Frost bei den Fahrbefehlen.": "For heat protection, season (average of the last 7 days) and frost for move commands.",
   "So lange nach dem Ende einer Fahrt zählen weitere Positionsmeldungen nicht als Handbedienung.": "Position reports this long after a movement ends do not count as manual operation.",
   "Kommt die alte Position in dieser Zeit wieder, war es ein Sprung; sonst eine echte Fahrt.": "If the old position returns within this time it was a jump, otherwise a real movement.",
-  "So lange beobachtet der Antriebstest den stehenden Rollladen auf Meldungen ohne Befehl.": "The drive test watches the standing roller shutter this long for reports without a command.",
+  "So lange beobachtet die Messfahrt den stehenden Rollladen auf Meldungen ohne Befehl.": "The measurement run watches the standing roller shutter this long for reports without a command.",
   "0 % = geschlossen, 100 % = offen. Leer = wie bei der jeweiligen Jalousie eingestellt.": "0 % = closed, 100 % = open. Empty = as set for each venetian blind.",
   "Für Wochenenden/Feiertage im Zeit-Modus und für benannte Feiertage im Sonderzeitraum.": "For weekends/holidays in time mode and for named holidays in special periods.",
   "So viele Sprünge im Zeitraum lösen den Plausibilitätshinweis aus. 0 = kein Hinweis.": "This many jumps in the period trigger the plausibility hint. 0 = no hint.",
   "Diese Entitäten gibt es hier nicht (mehr). Du kannst sie ersetzen oder so lassen.": "These entities do not exist here (anymore). You can replace them or leave them.",
   "Nach einer Fahrt wird geprüft, ob die Position erreicht wurde. 0 = nicht prüfen.": "After a movement it checks whether the position was reached. 0 = do not check.",
-  "Nur für Rollläden, die Handbedienung an den Rückmeldungen des Antriebs erkennen.": "Only for roller shutters that detect manual operation from the drive's feedback.",
+  "Nur für Rollläden, die auch am Antrieb selbst bedient werden.": "Only for roller shutters that can also be operated on the drive itself.",
   "Wie oft nach den Pausen noch versucht wird (zum Antauen). 0 = gleich aufgeben.": "How often to try again after the pauses (to thaw). 0 = give up right away.",
   "Helligkeit in Lux, für den Hitzeschutz und Zeitpunkte „Nach der Helligkeit“.": "Brightness in lux, for heat protection and times “By brightness”.",
   "Nach der Auswahl siehst du zuerst eine Vorschau, geändert wird noch nichts.": "After choosing you first see a preview; nothing is changed yet.",
   "Regen jetzt in mm/h (nicht die Tagesmenge), für den Wetterschutz (Regen).": "Current rain in mm/h (not the daily amount), for weather protection (rain).",
   "Zum Beispiel ein Binärsensor eines Rauchmelders oder Windwächters.": "For example a binary sensor of a smoke detector or wind monitor.",
-  "Aus: Die Obergrenze eines aktiven Begrenzers gilt auch beim Alarm.": "Off: the upper limit of an active limiter also applies during the alarm.",
+  "Aus: Die Obergrenze einer aktiven Grenze/Sperre gilt auch beim Alarm.": "Off: the upper limit of an active limit/lock also applies during the alarm.",
   "Es gab nichts zu ändern, alles ist schon so wie in der Sicherung.": "Nothing to change, everything already matches the backup.",
-  "Dazwischen: ab dieser 7-Tage-Durchschnittstemperatur ist Sommer.": "In between: from this 7-day average temperature it is summer.",
+  "Liegt die Tageslänge zwischen den beiden Werten, entscheidet die 7-Tage-Durchschnittstemperatur: ab dieser Schwelle ist Sommer.": "If the day length is between the two values, the 7-day average temperature decides: from this threshold it is summer.",
   "Ab dieser Tageslänge (Sonnenaufgang bis ‑untergang) ist Sommer.": "From this day length (sunrise to sunset) it is summer.",
-  "Alle wiederhergestellten Rollläden starten im Testbetrieb.": "All restored roller shutters start in test mode.",
-  "Überstimmt „darf nicht unter … zufahren“ eines Begrenzers": "Overrides a limiter's “must not close below …”",
-  "Überstimmt „darf nicht über … auffahren“ eines Begrenzers": "Overrides a limiter's “must not open above …”",
+  "Alle wiederhergestellten Rollläden starten im Probebetrieb.": "All restored roller shutters start in trial mode.",
+  "Überstimmt „darf nicht unter … zufahren“ einer Grenze/Sperre": "Overrides a limit/lock's “must not close below …”",
+  "Überstimmt „darf nicht über … auffahren“ einer Grenze/Sperre": "Overrides a limit/lock's “must not open above …”",
   "So weit muss die gemeldete Position ohne Befehl springen.": "The reported position must jump this far without a command.",
   "So lange je Fahrt des anderen Covers (hin und zurück).": "This long per movement of the other cover (there and back).",
   "Bestimmt regionale Feiertage (z. B. Fronleichnam).": "Determines regional holidays.",
@@ -7442,7 +7765,8 @@ export const EN = {
   "Der vorherige Stand ist zurück.": "The previous state is back.",
   "Noch keine Rollläden angelegt.": "No roller shutters created yet.",
   "Frost: schnelle Wiederholungen": "Frost: quick retries",
-  "Entität wählen oder eintippen": "Choose or type an entity",
+  "Entität wählen": "Choose an entity",
+  "Der Schalter „Probebetrieb“ ist noch nicht angelegt. Bitte kurz warten und die Seite neu laden.": "The “Trial mode” switch has not been created yet. Please wait a moment and reload the page.",
   "Verzögerung in der Startphase": "Delay during start-up phase",
   "Nachmeldungen nach Fahrtende": "Late reports after movement end",
   "Späte Positionsmeldungen bis": "Late position reports up to",
@@ -7454,6 +7778,34 @@ export const EN = {
   "Abstand zwischen Rollläden": "Gap between roller shutters",
   "Frost: verzögerte Versuche": "Frost: delayed attempts",
   "Einstellungen gespeichert.": "Settings saved.",
+  "Noch zu tun": "Still to do",
+  "Dieser Modus ist ausgeschaltet („Modus aktiv“ im Reiter „Allgemein“): Er hat keinen Schalter und wird nicht ausgewertet. Seine Einstellungen sind ausgegraut.": "This mode is switched off (“Mode active” in the “General” tab): it has no switch and is not evaluated. Its settings are greyed out.",
+  "Probebetrieb beenden": "End trial mode",
+  "Probebetrieb einschalten": "Switch on trial mode",
+  "Probebetrieb: an – der Rollladen berechnet nur und fährt nicht. Beenden geht erst, wenn die Antriebswerte bekannt sind (Reiter „Testen“, Messfahrt).": "Trial mode: on – the roller shutter only calculates and does not move. It can be ended once the drive values are known (tab “Test”, measurement run).",
+  "Probebetrieb: an – der Rollladen berechnet nur und fährt nicht.": "Trial mode: on – the roller shutter only calculates and does not move.",
+  "Probebetrieb: aus – der Rollladen fährt nach seinen Modi.": "Trial mode: off – the roller shutter moves according to its modes.",
+  "Probebetrieb eingeschaltet.": "Trial mode switched on.",
+  "Probebetrieb beendet – der Rollladen fährt jetzt nach seinen Modi.": "Trial mode ended – the roller shutter now moves according to its modes.",
+  "– der Probebetrieb kann beendet werden.": "– trial mode can be ended.",
+  "Ohne eigene Fensterzustände gilt das Fenster als offen, sobald irgendein Sensor „offen“ oder „gekippt“ meldet. Mit eigenen Zuständen gilt es als geschlossen, wenn keiner davon zutrifft; ein Zustand ohne Bedingung trifft nie zu.": "Without states of your own, the window counts as open as soon as any sensor reports “open” or “tilted”. With states of your own, it counts as closed when none of them applies; a state without a condition never applies.",
+  "Eigene Fensterzustände festlegen": "Define your own window states",
+  "(optional, z. B. „Gekippt“ anders behandeln)": "(optional, e.g. treat “Tilted” differently)",
+  "Auf dieser Seite: <b>Messfahrt</b> – misst, wie der Antrieb meldet und wie lange er fährt; der Rollladen fährt dabei wirklich. <b>Vorschau</b> – rechnet nur und fährt nicht. Der <b>Probebetrieb</b> (der Rollladen fährt nicht von selbst) ist etwas anderes: ein Schalter am Gerät, in der Karte oder in der Verwaltungs-Karte.": "On this page: <b>Measurement run</b> – measures how the drive reports and how long it runs; the shutter really moves. <b>Preview</b> – only calculates and does not move. The <b>trial mode</b> (the shutter does not move on its own) is something else: a switch on the device, in the card or in the administration card.",
+  "(normalerweise ermittelt die Messfahrt das)": "(normally the measurement run determines this)",
+  "Standardposition (Pflicht)": "Default position (required)",
+  "Pflicht. Die Position, auf der der Rollladen steht, wenn kein Modus etwas anderes will, z. B. tagsüber nach dem Auffahren. 100 % = ganz auf, so wird niemand ausgesperrt.": "Required. The position the roller shutter stays at when no mode wants anything else, e.g. during the day after opening. 100 % = fully open, so nobody is locked out.",
+  "Der Assistent stellt kurze Fragen, in der Regel etwa 5 Minuten. Angelegt wird erst ganz am Ende mit „Anlegen“; bis dahin kannst du jederzeit zurück. Eine Regel, die dem Rollladen sagt, was er tun soll (z. B. Zeit, Hitzeschutz, Wetterschutz), heißt hier „Modus“; der Assistent fragt sie der Reihe nach ab.": "The assistant asks short questions, usually about 5 minutes. Nothing is created until the very end with “Create”; until then you can go back at any time. A rule that tells the roller shutter what to do (e.g. time, heat protection, weather protection) is called a “mode” here; the assistant asks about them one by one.",
+  "kein Fenstersensor eingerichtet": "no window sensor set up",
+  "💡 Weitere Rollläden gehen schneller: „+ Nächster Rollladen“ und dort „Wie …“ mit diesem Rollladen als Vorlage wählen. Du gehst dieselben Schritte schon ausgefüllt durch und änderst nur Name und Cover.": "💡 More shutters go faster: choose “+ Next roller shutter” and then “Like …” with this shutter as a template. You go through the same steps already filled in and only change name and cover.",
+  "Messfahrt fehlt": "Measurement run missing",
+  "– so weiß Shuttermind, wie der Antrieb meldet und wie lange er fährt.": "– so Shuttermind learns how the drive reports and how long it runs.",
+  "Zur Messfahrt": "To the measurement run",
+  "Antriebswerte bekannt": "Drive values known",
+  "– der Probebetrieb kann ausgeschaltet werden (am Gerät, in der Karte oder in der Verwaltungs-Karte).": "– trial mode can be switched off (on the device, in the card or in the administration card).",
+  "Jetzt einstellen": "Set it now",
+  "Außentemperatur wählen: Hitzeschutz, Jahreszeit und Frost-Schutz brauchen sie.": "Choose the outdoor temperature: heat protection, season and frost protection need it.",
+  "Bundesland wählen: für regionale Feiertage im Zeit-Modus und im Sonderzeitraum.": "Choose the federal state: for regional public holidays in Time mode and in special periods.",
   "Temperatur und Helligkeit": "Temperature and brightness",
   "Experimentelle Funktionen": "Experimental features",
   "z. B. Rauchmelder, Sturm": "e.g. smoke detector, storm",
@@ -7517,14 +7869,17 @@ export const EN = {
   "Ruhezeit von": "Quiet hours from",
   "Ruhezeit bis": "Quiet hours until",
   "⚙️ Allgemein": "⚙️ General",
-  "Antriebstest": "Drive test",
+  "Messfahrt": "Measurement run",
   "Aufbewahrung": "Retention",
-  "Testbetrieb": "Test mode",
+  "Probebetrieb": "Trial mode",
   "▼ niedriger": "▼ lower",
   "📜 Protokoll": "📜 Log",
   "Hagelsensor": "Hail sensor",
   "Fahrbefehle": "Move commands",
   "Darstellung": "Display",
+  "Stopp-Probe: Schritt": "Stop test: step",
+  "Bleibt ein Rollladen mit Bedienung am Antrieb vor seinem Ziel stehen, fährt Shuttermind so viel weiter, um Handstopp und Hindernis zu unterscheiden: Folgt er, war er nur angehalten, und Shuttermind fährt zurück und wertet es als Handbedienung. Kommt er nicht weiter, ist es ein Hindernis. 0 = aus. Die Probe fährt auch bei Frost; erst wenn sie nicht weiterkommt, gilt der Frostfall.": "If a roller shutter with operation at the drive stops short of its target, Shuttermind moves this far on to tell a hand stop from an obstacle: if it follows, it was only stopped, and Shuttermind moves back and counts it as manual operation. If it does not get further, it is an obstacle. 0 = off. The test also runs when it is freezing; only if it does not get further does the frost case apply.",
+  "Weitere Feineinstellungen (z. B. Pausen, Mindeständerung, Symbole) sind ausgeblendet und stehen im Expertenmodus bereit: ⚙ Einstellungen → Reiter „Allgemein“ → Karte „Darstellung“.": "More fine settings (e.g. pauses, minimum change, icons) are hidden and available in expert mode: ⚙ Settings → “General” tab → “Display” card.",
   "unverändert": "unchanged",
   "Ja, fahren": "Yes, move",
   "Bearbeiten": "Edit",
@@ -7582,10 +7937,10 @@ export const EN = {
   "(gespeichert werden kann trotzdem)": "(you can save anyway)",
   "Hinweis konnte nicht eingeblendet werden": "Hint could not be shown",
   "Hinweis konnte nicht ausgeblendet werden": "Hint could not be hidden",
-  "Fahrverhalten unvollständig:": "Movement behaviour incomplete:",
+  "Antriebswerte unvollständig:": "Drive values incomplete:",
   "Position anfahrbar": "Position can be set",
-  "Am einfachsten mit dem Antriebstest (Reiter „Testen“) ermitteln und die Vorschläge übernehmen. Solange etwas offen ist, lässt sich der Testbetrieb nicht ausschalten.": "Easiest to determine with the drive test (“Test” tab) and accept its suggestions. As long as something is open, test mode cannot be switched off.",
-  "– noch offen (Antriebstest) –": "– still open (drive test) –",
+  "Am einfachsten mit der Messfahrt (Reiter „Testen“) ermitteln und die Vorschläge übernehmen. Solange etwas offen ist, lässt sich der Probebetrieb nicht ausschalten.": "Easiest to determine with the measurement run (“Test” tab) and accept its suggestions. As long as something is open, trial mode cannot be switched off.",
+  "– noch offen (Messfahrt) –": "– still open (measurement run) –",
   "Ja": "Yes",
   "(Pflicht)": "(required)",
   "Pflicht, weil der Antrieb nicht „öffnet/schließt“ meldet.": "Required because the drive does not report “opening/closing”.",
@@ -7603,10 +7958,10 @@ export const EN = {
   "<b>Behang: Jalousie / Raffstore (experimentell)</b>, nachträglich nicht änderbar. Die Höhe zählt wie beim Rollladen (<b>100 % = ganz oben</b>), die Lamellen wie in Home Assistant (<b>0 % = geschlossen, 100 % = offen</b>).<br> Außen (Raffstore) geht der Wetterschutz allem vor und fährt ganz hoch.": "<b>Type: venetian blind / raffstore (experimental)</b>, cannot be changed later. Height counts as for roller shutters (<b>100 % = all the way up</b>), slats as in Home Assistant (<b>0 % = closed, 100 % = open</b>).<br> Outside (raffstore), weather protection comes before everything and drives all the way up.",
   "<b>Behang: Markise (experimentell)</b>, nachträglich nicht änderbar. Die Zahlen gelten wie in Home Assistant: <b>0 % = eingefahren, 100 % = ganz ausgefahren</b>.": "<b>Type: awning (experimental)</b>, cannot be changed later. The numbers are as in Home Assistant: <b>0 % = retracted, 100 % = fully extended</b>.",
   "Dieses Cover meldet sich als Markise. Lege es dann über „+ Markise“ an.": "This cover reports itself as an awning. Then create it with “+ Awning”.",
-  "Testbetrieb schaltest du am Gerät, in der Karte oder in der Admin-Karte.": "Switch test mode on the device, in the card or in the admin card.",
+  "Probebetrieb schaltest du am Gerät, in der Karte oder in der Verwaltungs-Karte.": "Switch trial mode on the device, in the card or in the administration card.",
   "Sperre": "Lock",
   "(optional)": "(optional)",
-  "Eine Entität, die das automatische Fahren stoppt.": "An entity that stops automatic movement.",
+  "Ein Schalter oder Sensor aus Home Assistant (eine „Entität“), der das automatische Fahren stoppt.": "A switch or sensor from Home Assistant (an \"entity\") that stops automatic movement.",
   "Wenn": "If",
   "oder": "or",
   "und": "and",
@@ -7619,16 +7974,18 @@ export const EN = {
   "gilt, wenn kein Sensor offen oder gekippt meldet. Dann ändert sich nichts.": "applies when no sensor reports open or tilted. Then nothing changes.",
   "Auch bei ausgeschalteter Automatik": "Also with automation off",
   "Ist der Automatik-Schalter aus, sind die Modi stumm. Mit diesem Haken wirkt die Fenster-Einstellung trotzdem (z. B. eine offene Balkontür fährt immer auf 100 %).": "With the automation switch off the modes are silent. With this option the window setting still works (e.g. an open balcony door always moves to 100 %).",
-  "Entprellung": "Debounce",
+  "Wartezeit gegen Doppelmeldungen": "Wait against double reports",
   "Verhindert, dass kurzes Kippen oder Wackeln sofort den Rollladen bewegt.": "Prevents brief tilting or rattling from moving the roller shutter right away.",
   "Dieser Rollladen hat schon einen eigenen Modus „{modus}“ – beide gelten, die Reihenfolge entscheidet.": "This roller shutter already has its own “{modus}” mode – both apply, the order decides.",
   "Kopiert ihn mit den Anpassungen als eigenen Modus „… (eigen)“ an diese Stelle; der Gruppenmodus gilt hier dann nicht mehr, Änderungen an der Gruppe wirken auf die Kopie nicht.": "Copies it with the adjustments as an own mode “… (own)” to this place; the group mode then no longer applies here, changes to the group do not affect the copy.",
   "wirkt unabhängig vom Platz": "works regardless of position",
   "angepasst": "adjusted",
-  "Die Reihenfolge ist die Priorität: Wollen mehrere Modi gleichzeitig etwas, gewinnt der oberste. Wollen alle Modi nichts (oder pausieren sie bei offenem Fenster), gilt die Standardposition. Begrenzer wirken zusätzlich als Mindest-/Höchstgrenze.": "The order is the priority: if several modes want something at once, the topmost wins. If no mode wants anything (or they pause with the window open), the default position applies. Limiters additionally act as minimum/maximum limits.",
-  "Violett: Regeln aus Gruppen – frei verschiebbar, über „gilt hier“ nur für diesen Rollladen abschaltbar. Über „Manuell“ gilt eine Regel auch gegen deine Hand.": "Purple: rules from groups – freely movable, can be switched off for this roller shutter only via “applies here”. Above “Manual” a rule also applies against your hand.",
+  "Die Reihenfolge ist die Priorität: Wollen mehrere Modi gleichzeitig etwas, gewinnt der oberste. Wollen alle Modi nichts (oder pausieren sie bei offenem Fenster), gilt die Standardposition. Grenzen/Sperren wirken zusätzlich als Mindest-/Höchstgrenze.": "The order is the priority: if several modes want something at once, the topmost wins. If no mode wants anything (or they pause with the window open), the default position applies. Limit/locks additionally act as minimum/maximum limits.",
+  "Violett: Regeln aus Gruppen – sie sind Teil dieser Liste, also zählt auch hier die Reihenfolge. Frei verschiebbar, über „gilt hier“ nur für diesen Rollladen abschaltbar; geändert wird die Regel selbst in der Gruppe und wirkt dann für alle Mitglieder. Über „Manuell“ gilt eine Regel auch gegen deine Hand.": "Purple: rules from groups – they are part of this list, so the order counts here too. Freely movable, can be switched off for this roller shutter only via “applies here”; the rule itself is changed in the group and then affects all members. Above “Manual” a rule also applies against your hand.",
   "Gilt, wenn kein Modus etwas will oder alle pausieren (nur bei Automatik an).": "Applies when no mode wants anything or all pause (only with automation on).",
-  "{plan}: zu ab {zeit} Uhr auf {position} %": "{plan}: close from {zeit} to {position} %",
+  "{plan}: zufahren ab {zeit} Uhr auf {position} %": "{plan}: close from {zeit} to {position} %",
+  ", ab {wann} wieder auf {position} %": ", from {wann} back to {position} %",
+  ", ab {wann} Standardposition ({standard} %)": ", from {wann} default position ({standard} %)",
   "Standard ({s} Sek.)": "Default ({s} s)",
   "Standard des Rollladens": "Roller shutter default",
   "Standard (wie im Reiter „Fenster“)": "Default (as on the “Window” tab)",
@@ -7662,32 +8019,32 @@ export const EN = {
   "Löschen fehlgeschlagen": "Deleting failed",
   "Anderes Cover gewählt": "Different cover selected",
   "(bisher {cover}).": "(previously {cover}).",
-  "Diese Einstellungen gehören zum alten Antrieb, bitte unter „Fahrverhalten“ prüfen:": "These settings belong to the old drive, please check under “Movement behaviour”:",
-  "Für den alten Antrieb ist nichts Besonderes eingestellt (keine Fahrzeiten, Fahrverhalten offen, nicht invertiert).": "Nothing special is set for the old drive (no travel times, behaviour open, not inverted).",
-  "Fahrverhalten leeren": "Clear movement behaviour",
-  "Leert Fahrzeiten, Verzögerung, Fähigkeiten und „Handbedienung erkennen an“ des alten Antriebs. Danach den Antriebstest durchführen.": "Clears travel times, delay, capabilities and “Detect manual operation by” of the old drive. Then run the drive test.",
-  "Nach dem Speichern in den Testbetrieb schalten": "Switch to test mode after saving",
-  "Dann fährt nichts, bis du alles geprüft und den Testbetrieb wieder ausgeschaltet hast.": "Then nothing moves until you have checked everything and switched test mode off again.",
+  "Diese Einstellungen gehören zum alten Antrieb, bitte unter „Antriebswerte“ prüfen:": "These settings belong to the old drive, please check under “Drive values”:",
+  "Für den alten Antrieb ist nichts Besonderes eingestellt (keine Fahrzeiten, Antriebswerte offen, nicht invertiert).": "Nothing special is set for the old drive (no travel times, behaviour open, not inverted).",
+  "Antriebswerte leeren": "Clear drive values",
+  "Leert Fahrzeiten, Verzögerung, Fähigkeiten und „Wie wird dieser Rollladen bedient?“ des alten Antriebs. Danach die Messfahrt durchführen.": "Clears travel times, delay, capabilities and “How is this roller shutter operated?” of the old drive. Then run the measurement run.",
+  "Nach dem Speichern in den Probebetrieb schalten": "Switch to trial mode after saving",
+  "Dann fährt nichts, bis du alles geprüft und den Probebetrieb wieder ausgeschaltet hast.": "Then nothing moves until you have checked everything and switched trial mode off again.",
   "Wähle zuerst das Cover aus – dann zeigt Shuttermind hier, was es kann.": "Choose the cover first – then Shuttermind shows here what it can do.",
   "von dir festgelegt: ja": "set by you: yes",
   "von dir festgelegt: nein": "set by you: no",
   "Auffahren": "Opening",
   "Zufahren": "Closing",
   "Home Assistant meldet für „{entity}“ (aktuell „{zustand}“, {position}):": "Home Assistant reports for “{entity}” (currently “{zustand}”, {position}):",
-  "„öffnet/schließt“ erkennt Shuttermind bei der nächsten Fahrt. Steht hier danach noch immer ⏳, meldet der Antrieb es nicht: dann unten die Fahrzeit eintragen.": "Shuttermind detects “opening/closing” during the next movement. If ⏳ is still shown afterwards, the drive does not report it: then enter the travel time below.",
+  "„öffnet/schließt“ erkennt Shuttermind bei der nächsten Fahrt. Steht hier danach noch immer „noch nicht gesehen“, meldet der Antrieb es nicht: dann unten die Fahrzeit eintragen.": "Shuttermind detects “opening/closing” during the next movement. If “not seen yet” is still shown afterwards, the drive does not report it: then enter the travel time below.",
   "Ohne Fahrstatus und ohne Fahrzeit erkennt Shuttermind laufende Fahrten nicht: Das Raum-Cover zeigt dann nie „öffnet/schließt“ und Handbedienung am Cover wird schlechter erkannt. Trage unten die Fahrzeit ein.": "Without movement status and travel time Shuttermind does not detect running movements: the room cover then never shows “opening/closing” and manual operation on the cover is detected less well. Enter the travel time below.",
   "Bei Türen kannst du dich aussperren:": "With doors you can lock yourself out:",
   "Ohne Einstellung fährt der Rollladen auch bei offener Tür zu – durch die Automatik (jeder Modus auf „Standard“), eine Gruppenfahrt oder den Wandtaster „Zu“.": "Without a setting the roller shutter also closes with the door open – by automation (every mode on “Default”), a group movement or the “Close” wall button.",
   "Der Hitzeschutz kommt tagsüber nicht zum Zug:": "Heat protection never gets its turn during the day:",
   "Der Zeit-Modus steht über ihm und fährt aktiv auf, damit gilt seine Position den ganzen Tag. Schieb den Hitzeschutz über den Zeit-Modus oder schalte das aktive Auffahren ab.": "The time mode is above it and actively opens, so its position applies all day. Move heat protection above the time mode or switch off active opening.",
-  "Solange der Testbetrieb an ist, berechnet Shuttermind alles und zeigt es im Status an, schickt aber KEINE Fahrbefehle. Ideal zum Prüfen, bevor es ernst wird. Das ist nur der Startwert für einen neuen Rollladen: Bei einem schon laufenden Rollladen wirkt eine Änderung hier nicht (auch nicht nach einem Neustart). Dafür gilt der Schalter „Testbetrieb“ am Gerät, in der Karte oder in der Admin-Karte.": "While test mode is on, Shuttermind calculates everything and shows it in the status but sends NO commands. Ideal for checking before it gets serious. This is only the start value for a new roller shutter: changing it has no effect on a roller shutter already running (not even after a restart). For that, use the “Test mode” switch on the device, in the card or in the admin card.",
-  "Wird mit dem Antriebstest ermittelt. „Rückmeldungen“: Jede Bewegung ohne Befehl von Shuttermind zählt, auch Fernbedienung und Hersteller-App. Kann bei Festfrieren oder Hindernis fälschlich anschlagen. „Befehlen in Home Assistant“: Nur Karten, Gruppen, Wandschalter und Befehle in Home Assistant zählen; für Antriebe, die falsch oder spät melden.": "Determined by the drive test. “Feedback”: every movement without a command from Shuttermind counts, including remote control and manufacturer app. May trigger wrongly on freezing or obstacles. “Commands in Home Assistant”: only cards, groups, wall switches and commands in Home Assistant count; for drives that report wrongly or late.",
+  "Solange der Probebetrieb an ist, berechnet Shuttermind alles und zeigt es im Status an, schickt aber KEINE Fahrbefehle. Ideal zum Prüfen, bevor es ernst wird. Das ist nur der Startwert für einen neuen Rollladen: Bei einem schon laufenden Rollladen wirkt eine Änderung hier nicht (auch nicht nach einem Neustart). Dafür gilt der Schalter „Probebetrieb“ am Gerät, in der Karte oder in der Verwaltungs-Karte.": "While trial mode is on, Shuttermind calculates everything and shows it in the status but sends NO commands. Ideal for checking before it gets serious. This is only the start value for a new roller shutter: changing it has no effect on a roller shutter already running (not even after a restart). For that, use the “Trial mode” switch on the device, in the card or in the administration card.",
+  "Im Zweifel die Auswahl so lassen: Die Messfahrt findet es später heraus. „Nur über Home Assistant“: Der Rollladen wird nur über Karten, Gruppen, Wandschalter, Automationen und Home Assistant gesteuert. „Auch am Antrieb selbst“: Der Rollladen hat eigene Bedienmöglichkeiten (Funkfernbedienung, Taster am Motor, Hersteller-App); jede Bewegung ohne Befehl von Shuttermind zählt als Handbedienung und kann bei Festfrieren oder Hindernis fälschlich anschlagen. Die Messfahrt kann das später ermitteln.": "How the roller shutter is operated; if unsure, leave the choice as it is: the measurement run finds out later. “Only via Home Assistant”: the roller shutter is controlled only through cards, groups, wall switches, automations and Home Assistant. “Also on the drive itself”: the roller shutter has controls of its own (radio remote, button on the motor, manufacturer app); every movement without a Shuttermind command counts as manual operation and can trigger wrongly when frozen or blocked. The measurement run can determine this later.",
   "Steht der Rollladen nach dem Neustart um mehr als so viele Prozent anders als zuletzt gefahren (Stromausfall, falscher Zustand des Antriebs, von Hand verstellt), fährt die Automatik ihn neu auf das berechnete Ziel. 100 = aus. Ohne Positionsmeldung des Antriebs wird nichts korrigiert.": "If after the restart the roller shutter differs by more than this many percent from where it was last driven (power failure, wrong drive state, moved by hand), the automation drives it to the calculated target again. 100 = off. Without a position report from the drive nothing is corrected.",
   "So lange wartet der Rollladen nach einem Fahrbefehl, bevor dieser Modus wieder fahren darf – z. B. größer beim Hitzeschutz, damit er nicht ständig hin- und herfährt. Leer = Standard des Rollladens (Reiter „Allgemein“ des Rollladens). Handbedienung ist davon nicht betroffen.": "The roller shutter waits this long after a command before this mode may move it again – e.g. longer for heat protection so it does not keep moving back and forth. Empty = roller shutter default (the roller shutter's “General” tab). Manual operation is not affected.",
   "Gilt für jedes offene oder gekippte Fenster, solange du keine eigenen Fensterzustände anlegst. Jeder Modus, der bei „Standard“ steht, übernimmt das; mit eigenen Zuständen (unten) kannst du zwischen „Offen“ und „Gekippt“ unterscheiden.": "Applies to every open or tilted window as long as you do not create your own window states. Every mode set to “Default” takes this over; with your own states (below) you can distinguish between “Open” and “Tilted”.",
   "Höchstens so lange fährt die Automatik pro Stunde, danach wartet sie. Nie gebremst: Bedienung von Hand, Wetterschutz, Alarm und Öffnen bei offenem Fenster. Ohne gemessene Fahrzeit zählen 45 Sekunden für den ganzen Weg. 0 = aus.": "The automation drives at most this long per hour, then it waits. Never slowed: manual operation, weather protection, alarm and opening with the window open. Without a measured travel time, 45 seconds count for the full way. 0 = off.",
   "Gilt für Befehle über das Raum-Cover: Kommt ein Befehl zu früh nach dem letzten, wartet er und wird erst nach dem Abstand ausgeführt (bei mehreren gewinnt der letzte). Stopp wird nie verzögert. Leer = kein Abstand.": "For commands via the room cover: a command that comes too soon after the last one waits and runs after the gap (with several, the last wins). Stop is never delayed. Empty = no gap.",
-  "Solange sie „on“ ist, fährt Shuttermind diesen Rollladen nicht automatisch (z. B. Schalter „Fenster putzen“). Danach wird nachgeholt. Nur eine Richtung sperren oder mit Bedingung: Modus „Begrenzer“, Art „Sperre“.": "While it is “on”, Shuttermind does not move this roller shutter automatically (e.g. switch “Cleaning windows”). It catches up afterwards. To block only one direction or with a condition: mode “Limiter”, type “Block”.",
+  "Solange sie „on“ ist, fährt Shuttermind diesen Rollladen nicht automatisch (z. B. Schalter „Fenster putzen“). Danach wird nachgeholt. Nur eine Richtung sperren oder mit Bedingung: Modus „Grenze/Sperre“, Art „Sperre“.": "While it is “on”, Shuttermind does not move this roller shutter automatically (e.g. switch “Cleaning windows”). It catches up afterwards. To block only one direction or with a condition: mode “Limit/lock”, type “Block”.",
   "Meldet der Antrieb „öffnet/schließt“? Wenn nicht, nimmt Shuttermind nach einem Fahrbefehl für die Fahrzeit unten eine Fahrt an (Anzeige, Stopp, Positionskontrolle); dann sind Fahrzeiten und Verzögerung Pflicht.": "Does the drive report “opening/closing”? If not, after a command Shuttermind assumes a movement for the travel time below (display, stop, position check); travel times and delay are then required.",
   "An: Die Kachel erscheint nur an den Tagen des Zeitraums (nicht erst im Zeitfenster) – auch wenn „immer sichtbar“ gesetzt ist. Aus: Sie ist immer da, z. B. um den Modus außerhalb des Zeitraums zu schalten.": "On: the tile only appears on the days of the period (not just within the time window) – even if “always visible” is set. Off: it is always there, e.g. to switch the mode outside the period.",
   "An: Der Schalter dieses Modus steht in der Rollladenkarte direkt da (die Gruppenkarte bleibt unberührt). Aus: Er liegt hinter dem Zahnrad. Was du im Karten-Editor ausblendest, bleibt ausgeblendet.": "On: this mode's switch is shown directly in the roller shutter card (the group card is not affected). Off: it is behind the gear. What you hide in the card editor stays hidden.",
@@ -7699,25 +8056,25 @@ export const EN = {
   "An: Bei ausgeschaltetem Automatik-Schalter ist dieser Modus stumm. Aus: Er wirkt immer (sinnvoll z. B. für Handbedienung oder Sicherheitsfunktionen).": "On: with the automation switch off this mode is silent. Off: it always works (useful e.g. for manual operation or safety functions).",
   "Dieser Modus ist noch in Entwicklung und hat noch keine eigenen Einstellungen. Du kannst ihn schon anlegen und einordnen; er meldet vorerst nichts.": "This mode is still in development and has no settings yet. You can already create and order it; it reports nothing for now.",
   "Wartet nach dem Schließen, bevor der Rollladen wieder zufährt – hilfreich, wenn der Griff beim Wechsel von „gekippt“ zu „offen“ kurz „zu“ meldet.": "Waits after closing before the roller shutter closes again – helpful if the handle briefly reports “closed” when changing from “tilted” to “open”.",
-  "Kann der Antrieb beliebige Prozentwerte anfahren? Bei „nein“ sind Zwischenwerte (z. B. 30 %) nicht erlaubt. Wird mit dem Antriebstest ermittelt.": "Can the drive move to any percentage? With “no”, intermediate values (e.g. 30 %) are not allowed. Determined by the drive test.",
+  "Kann der Antrieb beliebige Prozentwerte anfahren? Bei „nein“ sind Zwischenwerte (z. B. 30 %) nicht erlaubt. Wird mit der Messfahrt ermittelt.": "Can the drive move to any percentage? With “no”, intermediate values (e.g. 30 %) are not allowed. Determined by the measurement run.",
   "Kachel anklicken, um den Modus anzulegen. Mehrere Modi lassen sich kombinieren; mit der Maus auf einer Kachel steht mehr dazu.": "Click a tile to create the mode. Several modes can be combined; hover over a tile to read more.",
   "Standard für automatische Fahrbefehle dieses Rollladens. Jeder Modus kann einen eigenen Wert festlegen; sonst gilt dieser.": "Default for automatic commands of this roller shutter. Each mode can set its own value; otherwise this applies.",
   "Fein-Einstellungen dafür, wie und wann Befehle an den Rollladen gehen. Die Vorgaben passen für die meisten Antriebe.": "Fine settings for how and when commands go to the roller shutter. The defaults suit most drives.",
   "Gespeichert. Hinweis: Auffahren nach Helligkeit ohne „Spätestens um“ – an sehr trüben Tagen bleibt der Rollladen zu.": "Saved. Note: opening by brightness without “At the latest” – on very dull days the roller shutter stays closed.",
   "Kleinere Positionsänderungen werden nicht gefahren (schont den Motor). Ganz auf/zu wird immer gefahren.": "Smaller position changes are not driven (protects the motor). Fully open/closed is always driven.",
-  "Feste Position fährt, Mindestposition begrenzt. Aus: bei ausgeschalteter Automatik bewegt sich nichts.": "Fixed position moves, minimum position limits. Off: with automation off nothing moves.",
+  "An: Die Fenster-Einstellung wirkt auch bei ausgeschalteter Automatik (feste Position wird gefahren, Mindestposition eingehalten). Aus: bei ausgeschalteter Automatik bewegt sich nichts.": "On: the window setting also applies with automation off (fixed position is moved to, minimum position is kept). Off: with automation off nothing moves.",
   "Ist der Modus nicht aktiv, ist er ausgeblendet: er hat keinen Schalter und wird nicht ausgewertet.": "An inactive mode is hidden: it has no switch and is not evaluated.",
   "Gilt auch für die Standardposition und alle Stellen, die noch kein eigenes Lamellen-Feld haben.": "Also applies to the default position and all places that have no slat field of their own.",
   "Wird im Schalter und auf den Karten angezeigt, z. B. Katze, Klimaanlage, Weihnachten, Ostern.": "Shown in the switch and on the cards, e.g. cat, air conditioning, Christmas, Easter.",
   "Die Einstellung ist so gewollt. Der Hinweis erscheint wieder, wenn sich etwas daran ändert.": "The setting is intended. The hint reappears if something about it changes.",
-  "Hält der Antrieb auf „Stopp“ wirklich an? Der Antriebstest hält ihn dazu beim Zufahren an.": "Does the drive really stop on “Stop”? The drive test stops it while closing.",
+  "Hält der Antrieb auf „Stopp“ wirklich an? Die Messfahrt hält ihn dazu beim Zufahren an.": "Does the drive really stop on “Stop”? The measurement run stops it while closing.",
   "Leer = wie „Name“. Gilt nur in den Karten; Gerät, Entitäten und Panel behalten den Namen.": "Empty = same as “Name”. Applies only in the cards; device, entities and panel keep the name.",
   "0 % = geschlossen, 100 % = offen. Leer = wie unter „Allgemein“ der Jalousie eingestellt.": "0 % = closed, 100 % = open. Empty = as set under “General” of the venetian blind.",
   "Wie heißt der Rollladen, und welche Entität in Home Assistant soll Shuttermind steuern?": "What is the roller shutter called, and which Home Assistant entity should Shuttermind control?",
   "Wann ein Fenster als offen oder geschlossen gilt und ob es auch ohne Automatik wirkt.": "When a window counts as open or closed and whether it also works without automation.",
   "Was bei offenem Fenster passieren soll, stellst du ein, sobald ein Sensor da ist.": "You set what happens with the window open once there is a sensor.",
   "Der Sensor muss so lange „offen“ melden, bevor der Zustand wechselt (0 = sofort).": "The sensor must report “open” this long before the state changes (0 = immediately).",
-  "Die cover-Entität des Rollladens, die auf-, zu- und auf Position gefahren wird.": "The roller shutter's cover entity that is opened, closed and moved to a position.",
+  "Der Rollladen, wie Home Assistant ihn kennt (eine „Entität“ mit dem Namen cover.…). Shuttermind fährt ihn auf, zu und auf Position.": "The roller shutter as Home Assistant knows it (an \"entity\" named cover.…). Shuttermind opens, closes and moves it to a position.",
   "Noch kein Sensor. Ohne Sensor kennt Shuttermind nur den Zustand „geschlossen“.": "No sensor yet. Without a sensor Shuttermind only knows the state “closed”.",
   "Symbol und Farbe dieses Modus sind fest, damit alle Karten gleich aussehen.": "Symbol and colour of this mode are fixed so that all cards look the same.",
   "Erscheint als Gerätename und in den Entitäten (z. B. „Büro OG“).": "Used as device name and in the entities (e.g. “Office”).",
@@ -7737,7 +8094,7 @@ export const EN = {
   "Wenn bei einem Modus kein Lamellenwert steht": "When a mode has no slat value",
   "Auffahr-Position. Leer = wie in der Gruppe.": "Opening position. Empty = as in the group.",
   "Nicht gespeicherte Änderungen verwerfen?": "Discard unsaved changes?",
-  "Neuen Rollladen im Testbetrieb starten": "Start a new roller shutter in test mode",
+  "Neuen Rollladen im Probebetrieb starten": "Start a new roller shutter in trial mode",
   "Der Sensor am Fenster oder an der Tür.": "The sensor on the window or door.",
   "In den Karten nur im Zeitraum anzeigen": "Show in the cards only during the period",
   "Pause zwischen Fahrten (dieser Modus)": "Pause between movements (this mode)",
@@ -7761,9 +8118,11 @@ export const EN = {
   "In der Karte immer sichtbar": "Always visible in the card",
   "Eigenes Verhalten entfernen": "Remove own behaviour",
   "Eigenes Verhalten festlegen": "Set own behaviour",
-  "Rückmeldungen des Antriebs": "Feedback from the drive",
-  "Befehlen in Home Assistant": "Commands in Home Assistant",
-  "Handbedienung erkennen an": "Detect manual operation by",
+  "Auch am Antrieb selbst": "Also on the drive itself",
+  "Nur über Home Assistant": "Only via Home Assistant",
+  "Wie wird dieser Rollladen bedient?": "How is this roller shutter operated?",
+  "Art der Bedienung": "Type of operation",
+  "Bedienung": "Operation",
   "Anzeigename in den Karten": "Display name in the cards",
   "UND (alle müssen stimmen)": "AND (all must match)",
   "Beide Pläne ausgeschaltet": "Both schedules switched off",
@@ -7786,7 +8145,7 @@ export const EN = {
   "Bedingung entfernen": "Remove condition",
   "Bei offenem Fenster": "With the window open",
   "Richtung invertiert": "Direction inverted",
-  "🔧 Zum Antriebstest": "🔧 Go to drive test",
+  "🔧 Zur Messfahrt": "🔧 Go to measurement run",
   "Lamellen so lassen": "Leave slats as they are",
   "ODER (eine genügt)": "OR (one is enough)",
   "Grundeinstellungen": "Basic settings",
@@ -7811,7 +8170,7 @@ export const EN = {
   "ungespeichert": "unsaved",
   "Stopp möglich": "Stop possible",
   "Sperr-Entität": "Lock entity",
-  "Fahrverhalten": "Movement behaviour",
+  "Antriebswerte": "Drive values",
   "Früher prüfen": "Check earlier",
   "Später prüfen": "Check later",
   "Gruppe öffnen": "Open group",
@@ -7866,7 +8225,7 @@ export const EN = {
   "darf nicht unter {wert} % zufahren": "must not close below {wert} %",
   "(geht vor jeder Höchstposition und dem Alarm)": "(has priority over any maximum position and the alarm)",
   "darf nicht über {wert} % auffahren": "must not open above {wert} %",
-  "Noch keine Position eingestellt – der Begrenzer tut nichts.": "No position set yet – the limiter does nothing.",
+  "Noch keine Position eingestellt – die Grenze/Sperre tut nichts.": "No position set yet – the limit/lock does nothing.",
   "frühestens {zeit}": "not before {zeit}",
   "spätestens {zeit}": "at the latest {zeit}",
   "dunkler als {wert} Lux": "darker than {wert} lux",
@@ -7922,16 +8281,16 @@ export const EN = {
   "Alternative Position (Sommer)": "Alternative position (summer)",
   "Wann der Rollladen in dieser Jahreszeit zufährt. Ein Zeitpunkt gilt von seinem Eintritt bis zum Ereignis „Auslöser gilt bis“ (Reiter „Bleibt zu“) – so fährt er nach einem Neustart mitten am Tag nicht rückwirkend zu.": "When the roller shutter closes in this season. A time applies from when it occurs until the event “Trigger valid until” (tab “Stays closed”) – so after a restart in the middle of the day it does not close retroactively.",
   "Zufahren ab {zeiten} auf {position} %.": "Close from {zeiten} to {position} %.",
-  "Hat etwas anderes den Rollladen übernommen (manuelle Pause, höherer Modus, Begrenzer), fährt er danach wieder auf die Schlummermodus-Position, <b>sofern der Auslöser dann noch gilt</b> („Auslöser gilt bis“). Sonst endet das Halten.": "If something else took over the roller shutter (manual pause, higher mode, limiter), it then returns to the slumber mode position <b>provided the trigger still applies</b> (“Trigger valid until”). Otherwise holding ends.",
+  "Hat etwas anderes den Rollladen übernommen (manuelle Pause, höherer Modus, Grenze/Sperre), fährt er danach wieder auf die Schlummermodus-Position, <b>sofern der Auslöser dann noch gilt</b> („Auslöser gilt bis“). Sonst endet das Halten.": "If something else took over the roller shutter (manual pause, higher mode, limit/lock), it then returns to the slumber mode position <b>provided the trigger still applies</b> (“Trigger valid until”). Otherwise holding ends.",
   "Jede Änderung steht mit Zeit und Grund im Protokoll: Sensor „Schlummermodus-Zustand“ (Attribut <code>log</code>), im Logbuch und als Ereignis <code>shuttermind_slumber_latch</code>. Der Knopf „Schlummermodus aufheben“ hebt ihn von Hand auf.": "Every change is logged with time and reason: sensor “Slumber mode state” (attribute <code>log</code>), in the logbook and as event <code>shuttermind_slumber_latch</code>. The “Cancel slumber mode” button lifts it by hand.",
   "Nach Aufheben des Schlummermodus pausieren": "Pause after lifting slumber mode",
   "Ereignis {n}": "Event {n}",
   "Erkannt: {art}.": "Detected: {art}.",
   "Die Sperre bleibt auch nach einem Neustart bestehen. Sie ist sichtbar im Sensor „Bedienung gesperrt bis“ und im Ereignis <code>shuttermind_play_protection</code>.": "The lock also remains after a restart. It is visible in the sensor “Operation locked until” and in the event <code>shuttermind_play_protection</code>.",
   "<b>Beispiel Frost:</b> „Jede Fahrt“ mit der Bedingung „Außentemperatur unter 0 °C“ und Freigabe erst ab 2 °C. Auch die Fenster-Einstellung fährt dann nicht. Ist die Sperre vorbei, fährt der Rollladen auf das, was dann gilt.": "<b>Example frost:</b> “Every movement” with the condition “outside temperature below 0 °C” and release only from 2 °C. The window setting does not move it then either. Once the block is over, the roller shutter moves to whatever applies then.",
-  "<b>Reihenfolge entscheidet:</b> Steht er über „Manuell“, haben die Wandtaster keine Wirkung, solange er wirkt, auch nicht nachträglich. Steht er darunter, geht deine Hand vor.": "<b>Order decides:</b> if it is above “Manual”, the wall buttons have no effect while it is active, not even afterwards. If it is below, your hand comes first.",
-  "<b>Beispiel Mittagsschlaf:</b> Feste Position 10 %. Stelle den Begrenzer in der Modus-Liste über den Schlummermodus und den Zeit-Modus, dann hält er seine Position, bis du den Schalter ausschaltest.": "<b>Example midday nap:</b> fixed position 10 %. Place the limiter in the mode list above slumber mode and time mode, then it holds its position until you switch the switch off.",
-  "<b>Reihenfolge entscheidet:</b> Steht der Begrenzer über „Manuell“, gelten die Grenzen auch gegen deine Hand (Wandtaster fahren nur bis dahin). Steht er darunter, darfst du darüber hinaus fahren, und der Stand bleibt während der manuellen Pause stehen.": "<b>Order decides:</b> if the limiter is above “Manual”, the limits also apply against your hand (wall buttons only move up to them). If it is below, you may go beyond, and the position stays during the manual pause.",
+  "<b>Reihenfolge entscheidet:</b> Steht er über „Manuell“, haben die Wandtaster keine Wirkung, solange er wirkt, auch nicht nachträglich. Steht sie darunter, geht deine Hand vor.": "<b>Order decides:</b> if it is above “Manual”, the wall buttons have no effect while it is active, not even afterwards. If it is below, your hand comes first.",
+  "<b>Beispiel Mittagsschlaf:</b> Feste Position 10 %. Stelle die Grenze/Sperre in der Modus-Liste über den Schlummermodus und den Zeit-Modus, dann hält sie ihre Position, bis du den Schalter ausschaltest.": "<b>Example midday nap:</b> fixed position 10 %. Place the limit/lock in the mode list above slumber mode and time mode, then it holds its position until you switch the switch off.",
+  "<b>Reihenfolge entscheidet:</b> Steht die Grenze/Sperre über „Manuell“, gelten die Grenzen auch gegen deine Hand (Wandtaster fahren nur bis dahin). Steht sie darunter, darfst du darüber hinaus fahren, und der Stand bleibt während der manuellen Pause stehen.": "<b>Order decides:</b> if the limit/lock is above “Manual”, the limits also apply against your hand (wall buttons only move up to them). If it is below, you may go beyond, and the position stays during the manual pause.",
   "<b>Beispiele:</b> Katzenschutz = „darf nicht unter 15 % zufahren“, nur wenn eine Bedingung erfüllt ist (z. B. Katze draußen). Lüften = „darf nicht unter 30 % zufahren“; Klimaanlage mit Luftauslass am Boden = „darf nicht unter 10 % zufahren“. Beide Grenzen können einzeln oder zusammen gesetzt werden, leer = nicht benutzt. Grenzen fahren den Rollladen nie von selbst, sie begrenzen nur, was andere Modi wollen.": "<b>Examples:</b> cat protection = “must not close below 15 %”, only while a condition is met (e.g. cat outside). Airing = “must not close below 30 %”; air conditioner with outlet on the floor = “must not close below 10 %”. Both limits can be set alone or together, empty = not used. Limits never move the roller shutter on their own, they only limit what other modes want.",
   "Modus „{name}“ ein/aus": "Mode “{name}” on/off",
   "Taster mit Dauer: kurz unter {s} s, lang darüber": "Push button with duration: short below {s} s, long above",
@@ -7959,16 +8318,16 @@ export const EN = {
   "Der Rollladen öffnet nie weiter als bis hierher – z. B. 60 %, damit er nicht ganz hochfährt. Bei Widerspruch gewinnt „nicht über … auffahren“, außer eine Mindestposition „geht vor“. Ein Alarm überstimmt diese Grenzen nur, wenn du es beim Alarm-Eingang einstellst.": "The roller shutter never opens further than this – e.g. 60 % so it does not go all the way up. In case of conflict “must not open above” wins unless a minimum position has priority. An alarm overrides these limits only if you set that at the alarm input.",
   "Sobald jemand den Rollladen von Hand bedient, hält die Automatik an. Wann sie wieder übernimmt, wählst du hier; spätestens nach der Höchstdauer endet die Pause immer. Dieselbe Wahl gibt es als Entität „Manuelle Pause endet“ am Gerät und in der Karte.": "As soon as someone operates the roller shutter by hand, the automation stops. Choose here when it takes over again; at the latest after the maximum duration the pause always ends. The same choice exists as the entity “Manual pause ends” on the device and in the card.",
   "fährt ganz auf bzw. zu, die Automatik pausiert. Bei offener Tür oder offenem Fenster gilt für „Zu“ die Einstellung aus dem Reiter „Fenster“ (eine Mindestposition bzw. feste Position wird nicht unterschritten; bei „Nichts ändern“ fährt er ganz zu).": "moves fully open or closed, the automation pauses. With a door or window open, the setting from the “Window” tab applies to “close” (it does not go below a minimum or fixed position; with “Change nothing” it closes fully).",
-  "Für Grenzen, die den Rollladen schützen (z. B. Lüftungskanal einer Klimaanlage im Rollladen): Dann gilt sie auch, wenn ein anderer Begrenzer (z. B. Katzenschutz) weiter zu will, und auch beim Alarm, bei Wandtastern und in den Karten.": "For limits that protect the roller shutter (e.g. the air duct of an air conditioner through the roller shutter): then it also applies when another limiter (e.g. cat protection) wants to close further, and also on alarm, with wall buttons and in the cards.",
-  "Ohne Bedingung wirkt der Begrenzer, solange sein Schalter an ist. Mit Bedingung zusätzlich nur, solange sie erfüllt ist. Fällt eine Entität aus, gilt die Bedingung als nicht erfüllt (Standard) – dann wird niemand ausgesperrt.": "Without a condition the limiter applies while its switch is on. With a condition additionally only while it is met. If an entity fails, the condition counts as not met (default) – so nobody gets locked out.",
+  "Für Grenzen, die den Rollladen schützen (z. B. Lüftungskanal einer Klimaanlage im Rollladen): Dann gilt sie auch, wenn eine andere Grenze/Sperre (z. B. Katzenschutz) weiter zu will, und auch beim Alarm, bei Wandtastern und in den Karten.": "For limits that protect the roller shutter (e.g. the air duct of an air conditioner through the roller shutter): then it also applies when another limit/lock (e.g. cat protection) wants to close further, and also on alarm, with wall buttons and in the cards.",
+  "Ohne Bedingung wirkt die Grenze/Sperre, solange ihr Schalter an ist. Mit Bedingung zusätzlich nur, solange sie erfüllt ist. Fällt eine Entität aus, gilt die Bedingung als nicht erfüllt (Standard) – dann wird niemand ausgesperrt.": "Without a condition the limit/lock applies while its switch is on. With a condition additionally only while it is met. If an entity fails, the condition counts as not met (default) – so nobody gets locked out.",
   "Nur ein Öffnen (Raum-Cover, Gruppentaste, Wandschalter, App) hebt ihn auf – ohne manuelle Pause; der nächste Modus entscheidet sofort. „Zu“ und „Stopp“ lassen ihn bestehen. Derselbe Auslöser löst ihn nicht gleich wieder aus.": "Only opening (room cover, group button, wall switch, app) lifts it – without a manual pause; the next mode decides immediately. “Close” and “Stop” leave it in place. The same trigger does not set it again right away.",
   "Fährt der Rollladen, ohne dass Shuttermind ihn losgeschickt hat (Wandschalter, Hersteller-App, Fernbedienung), zählt das ebenfalls. Fahrten nach einem Neustart und kurz nach eigenen Fahrbefehlen werden nicht mitgezählt.": "If the roller shutter moves without Shuttermind having sent it (wall switch, manufacturer app, remote control), that counts too. Movements after a restart and shortly after own commands are not counted.",
-  "Der Rollladen fährt auf diese Position und hält sie, solange der Begrenzer wirkt – z. B. 10 % beim Mittagsschlaf. Zählt wie ein normaler Modus nach seiner Stelle in der Modus-Liste: steht er weiter oben, gewinnt er.": "The roller shutter moves to this position and holds it while the limiter is active – e.g. 10 % for a midday nap. Counts like a normal mode by its place in the mode list: the higher it is, the more it wins.",
+  "Der Rollladen fährt auf diese Position und hält sie, solange die Grenze/Sperre wirkt – z. B. 10 % beim Mittagsschlaf. Zählt wie ein normaler Modus nach seiner Stelle in der Modus-Liste: steht er weiter oben, gewinnt er.": "The roller shutter moves to this position and holds it while the limit/lock is active – e.g. 10 % for a midday nap. Counts like a normal mode by its place in the mode list: the higher it is, the more it wins.",
   "Nächste Fahrt: Ein Modus wird neu aktiv oder ändert seine Position und gewinnt damit. Was beim Handeingriff schon aktiv war, fährt nicht zurück; das bloße Zurückfallen auf die Standardposition zählt nicht.": "Next movement: a mode newly becomes active or changes its position and thereby wins. What was already active at the manual intervention does not move back; merely falling back to the default position does not count.",
   "Der Rollladen bekommt von Shuttermind ein eigenes Cover (heißt wie der Rollladen). Alles, was du darüber bedienst, zählt sicher als manuell – nutze es in deinen Oberflächen statt des Original-Covers.": "Shuttermind gives the roller shutter its own cover (named like the roller shutter). Everything you operate through it definitely counts as manual – use it in your dashboards instead of the original cover.",
   "Ab diesem Zeitpunkt hebt sich der Schlummermodus auf; der Rollladen wird dann neu entschieden (z. B. Zeit-Modus oder Standardposition). Der Auslöser, der ihn gesetzt hatte, gilt dann als verbraucht.": "From this time slumber mode lifts itself; the roller shutter is then decided anew (e.g. time mode or default position). The trigger that set it then counts as used up.",
-  "Der Rollladen schließt nie weiter als bis hierher – z. B. 15 % beim Katzenschutz (die Katze kommt noch durch). Gilt für die Automatik immer, egal wo der Begrenzer in der Modus-Liste steht.": "The roller shutter never closes further than this – e.g. 15 % for cat protection (the cat still fits through). Always applies to the automation, wherever the limiter is in the mode list.",
-  "Überdeckt ein höherer Modus den Schlummermodus, hält er erst, wenn er wirklich fährt. Wird er wieder Gewinner oder endet ein Begrenzer, hält er nur weiter, wenn sein Auslöser noch gilt.": "If a higher mode covers slumber mode, it only holds once it actually moves. When it wins again or a limiter ends, it only keeps holding if its trigger still applies.",
+  "Der Rollladen schließt nie weiter als bis hierher – z. B. 15 % beim Katzenschutz (die Katze kommt noch durch). Gilt für die Automatik immer, egal wo die Grenze/Sperre in der Modus-Liste steht.": "The roller shutter never closes further than this – e.g. 15 % for cat protection (the cat still fits through). Always applies to the automation, wherever the limit/lock is in the mode list.",
+  "Überdeckt ein höherer Modus den Schlummermodus, hält er erst, wenn er wirklich fährt. Wird er wieder Gewinner oder endet eine Grenze/Sperre, hält er nur weiter, wenn sein Auslöser noch gilt.": "If a higher mode covers slumber mode, it only holds once it actually moves. When it wins again or a limit/lock ends, it only keeps holding if its trigger still applies.",
   "Gilt statt der normalen Position, solange die Bedingung unter „Alternative Position“ erfüllt ist (z. B. nur auf 50 % zufahren, wenn niemand auf dem Balkon ist). Leer = nicht benutzt.": "Applies instead of the normal position while the condition under “Alternative position” is met (e.g. only close to 50 % when nobody is on the balcony). Empty = not used.",
   "Feiertage richten sich nach dem Bundesland unter „Einstellungen für alle Rollläden“. „Gar nicht“ lässt den Rollladen das ganze freie Wochenende zu, bis wieder ein Werktag beginnt.": "Public holidays follow the federal state under “Settings for all roller shutters”. “Not at all” keeps the roller shutter closed over the whole free weekend until a working day begins.",
   "Nur wenn eine Bedingung erfüllt ist, wird die „Alternative Position“ aus dem Plan benutzt, sonst die normale. Beispiel: Bewegungsmelder auf dem Balkon muss 10 Minuten „aus“ sein.": "Only while a condition is met is the schedule's “alternative position” used, otherwise the normal one. Example: motion sensor on the balcony must be “off” for 10 minutes.",
@@ -7983,7 +8342,7 @@ export const EN = {
   "Bis zu diesem Ereignis (nach dem Auslöser) darf er noch auslösen. Standard: Goldene Stunde Ende (Morgen) – so wird tagsüber nicht rückwirkend zugefahren.": "Up to this event (after the trigger) it may still trigger. Default: end of golden hour (morning) – so it does not close retroactively during the day.",
   "An: Der Zeit-Modus meldet nach dem Aufheben bis zu seinem nächsten Zeitpunkt nichts – sonst würde er direkt wieder zufahren. Aus: Er entscheidet sofort.": "On: after lifting, the time mode reports nothing until its next time – otherwise it would close again right away. Off: it decides immediately.",
   "Ein langer Druck sendet oft mehrere Meldungen (Start, Halten, Loslassen). Nur eine davon sollte „Langer Druck“ sein, sonst löst er mehrfach aus.": "A long press often sends several reports (start, hold, release). Only one of them should be “Long press”, otherwise it triggers several times.",
-  "bei Alarm, bei Spielschutz-Sperre (Stopp geht) und solange ein Begrenzer mit fester Position (z. B. Schlafen) wirkt, der über „Manuell“ steht.": "during an alarm, during a play-protection lock (stop works) and while a limiter with a fixed position (e.g. sleeping) above “Manual” is active.",
+  "bei Alarm, bei Spielschutz-Sperre (Stopp geht) und solange eine Grenze/Sperre mit fester Position (z. B. Schlafen) wirkt, der über „Manuell“ steht.": "during an alarm, during a play-protection lock (stop works) and while a limit/lock with a fixed position (e.g. sleeping) above “Manual” is active.",
   "Er hält eine feste Position, begrenzt den Rollladen auf einen Bereich oder sperrt automatische Fahrten. 0 % = ganz zu, 100 % = ganz auf.": "It holds a fixed position, limits the roller shutter to a range or blocks automatic movements. 0 % = fully closed, 100 % = fully open.",
   "Ein Ziel in der gesperrten Richtung wird gar nicht angefahren, auch nicht teilweise. Ist die Position unbekannt, wird nicht gefahren.": "A target in the blocked direction is not approached at all, not even partly. If the position is unknown, nothing moves.",
   "Wandschalter gehören zum Modus „Manuell“. Füge ihn im Reiter „Modi“ hinzu, dann kannst du hier Schalter eintragen und anlernen.": "Wall switches belong to the “Manual” mode. Add it on the “Modes” tab, then you can enter and teach in switches here.",
@@ -8005,7 +8364,7 @@ export const EN = {
   "Danach ist die Bedienung wieder frei. Mit dem Knopf „Bedienungssperre aufheben“ geht es sofort.": "Afterwards operation is free again. The “Lift operation lock” button does it immediately.",
   "An: gilt jedes Jahr. Aus: einmalig – nach dem Endtag schaltet sich dieser Modus selbst aus.": "On: applies every year. Off: once – after the last day this mode switches itself off.",
   "Aus, wenn der Schalter direkt am Antrieb hängt: Dann pausiert die Taste nur die Automatik.": "Off if the switch is wired directly to the drive: then the button only pauses the automation.",
-  "Die Uhrzeit hinter jedem Ereignis ist die heutige – sie ändert sich mit den Jahreszeiten.": "The time after each event is today's – it changes with the seasons.",
+  "Die Uhrzeit hinter jedem Ereignis ist die heutige – sie ändert sich mit den Jahreszeiten. Blaue und Goldene Stunde sind Dämmerungszeiten rund um Sonnenauf- und -untergang (Sonnenstand knapp unter bzw. über dem Horizont).": "The time after each event is today's – it changes with the seasons. Blue and golden hour are twilight times around sunrise and sunset (sun just below or above the horizon).",
   "Ende des Fensters. Liegt es vor dem Beginn (z. B. 00:00), endet das Fenster am Folgetag.": "End of the window. If it is before the start (e.g. 00:00), the window ends on the following day.",
   "Außerhalb des Zeitfensters meldet der Modus nichts – dann entscheiden die anderen Modi.": "Outside the time window the mode reports nothing – then the other modes decide.",
   "Die Liste richtet sich nach dem Bundesland unter „Einstellungen für alle Rollläden“.": "The list follows the federal state under “Settings for all roller shutters”.",
@@ -8020,7 +8379,7 @@ export const EN = {
   "Kurz und lang sehen gleich aus. Hast du bei „lang“ etwa 3 Sekunden gehalten?": "Short and long look the same. Did you hold for about 3 seconds on “long”?",
   "Auch ohne Ereignis endet die Pause nach dieser Zeit (Standard 12 Stunden).": "Even without an event the pause ends after this time (default 12 hours).",
   "0 % = ganz zu. Auf diese Position fährt der Schlummermodus und hält sie.": "0 % = fully closed. Slumber mode moves to this position and holds it.",
-  "Keine Bedingung – der Begrenzer wirkt, solange sein Schalter an ist.": "No condition – the limiter applies while its switch is on.",
+  "Keine Bedingung – die Grenze/Sperre wirkt, solange ihr Schalter an ist.": "No condition – the limit/lock applies while its switch is on.",
   "Wie sich der Schlummermodus aufheben lässt und was danach passiert.": "How slumber mode can be lifted and what happens afterwards.",
   "„Auf“ und „Zu“ senden dasselbe und lassen sich nicht unterscheiden.": "“Open” and “close” send the same and cannot be told apart.",
   "Die Automatik übernimmt beim nächsten der Sonnenereignisse unten.": "The automation takes over at the next of the sun events below.",
@@ -8094,11 +8453,11 @@ export const EN = {
   "Öffnen von Hand hebt ihn auf": "Opening by hand lifts it",
   "Darf nicht unter … zufahren": "Must not close below …",
   "Darf nicht über … auffahren": "Must not open above …",
-  "Was soll der Begrenzer tun?": "What should the limiter do?",
+  "Was soll die Grenze/Sperre tun?": "What should the limit/lock do?",
   "Letztes Ereignis mindestens": "Last event at least",
   "Wochenenden und Feiertage": "Weekends and public holidays",
-  "Wann wirkt der Begrenzer?": "When does the limiter apply?",
-  "Begrenzer über „Manuell“:": "Limiter above “Manual”:",
+  "Wann wirkt die Grenze/Sperre?": "When does the limit/lock apply?",
+  "Grenze/Sperre über „Manuell“:": "Limit/lock above “Manual”:",
   "+ Wandschalter hinzufügen": "+ Add wall switch",
   "Erster Tag des Zeitraums.": "First day of the period.",
   "Endet am (einschließlich)": "Ends on (inclusive)",
@@ -8146,7 +8505,7 @@ export const EN = {
   "Position anfahren …": "Move to position …",
   "Automatik pausieren": "Pause automation",
   "Ohne Meldung weiter": "Continue without report",
-  "Art des Begrenzers": "Type of limiter",
+  "Art der Grenze/Sperre": "Type of limit/lock",
   "Ereignis entfernen": "Remove event",
   "Während der Fahrt:": "While moving:",
   "Auslöser gilt bis": "Trigger valid until",
@@ -8164,7 +8523,7 @@ export const EN = {
   "Andere Aktionen:": "Other actions:",
   "Am echten Cover:": "On the real cover:",
   "Ereignis (Alter)": "Event (age)",
-  "Aktiv auffahren": "Open actively",
+  "Selbst auffahren (statt Standardposition)": "Open by itself (instead of default position)",
   "Leer = zentral.": "Empty = central.",
   "Die Pause endet": "The pause ends",
   "Spätestens nach": "At the latest after",
@@ -8197,7 +8556,7 @@ export const EN = {
   "Nur Zufahren": "Closing only",
   "📏 Positionen": "📏 Positions",
   "Wandschalter": "Wall switches",
-  "Testbetrieb:": "Test mode:",
+  "Probebetrieb:": "Trial mode:",
   "Betätigungen": "Operations",
   "Kurzer Druck": "Short press",
   "Langer Druck": "Long press",
@@ -8327,8 +8686,8 @@ export const EN = {
   "Eine Warnung allein fährt den Raffstore hier nicht hoch:": "A warning alone does not move the raffstore up here:",
   "Eine Warnung allein fährt die Markise hier nicht ein:": "A warning alone does not retract the awning here:",
   "Der Überschrift-Sensor ist deaktiviert, Shuttermind erkennt nicht, wovor gewarnt wird. Bitte in Home Assistant aktivieren:": "The headline sensor is disabled, Shuttermind cannot tell what the warning is about. Please enable in Home Assistant:",
-  "🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt der Raffstore ganz hoch – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Begrenzern, Sperren, Fenster-Einstellung und Alarm. Darüber stehen nur: der Hauptschalter, die Sperr-Entität, der Testbetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.": "🛡 Safety first: while a trigger is active the raffstore moves all the way up – no matter where the mode is, and despite manual operation, limiters, locks, window setting and alarm. Only the following rank higher: the main switch, the lock entity, test mode, “Lift weather protection” in the card, switching this mode off and the option “Controlled by the automation switch”.",
-  "🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt die Markise ein – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Begrenzern, Sperren und Fenster-Einstellung. Darüber stehen nur: ein Alarm, der Hauptschalter, die Sperr-Entität, der Testbetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.": "🛡 Safety first: while a trigger is active the awning retracts – no matter where the mode is, and despite manual operation, limiters, locks and window setting. Only the following rank higher: an alarm, the main switch, the lock entity, test mode, “Lift weather protection” in the card, switching this mode off and the option “Controlled by the automation switch”.",
+  "🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt der Raffstore ganz hoch – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Grenzen/Sperren, Sperren, Fenster-Einstellung und Alarm. Darüber stehen nur: der Hauptschalter, die Sperr-Entität, der Probebetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.": "🛡 Safety first: while a trigger is active the raffstore moves all the way up – no matter where the mode is, and despite manual operation, limits/locks, locks, window setting and alarm. Only the following rank higher: the main switch, the lock entity, trial mode, “Lift weather protection” in the card, switching this mode off and the option “Controlled by the automation switch”.",
+  "🛡 Sicherheit geht vor: Solange ein Auslöser wirkt, fährt die Markise ein – egal, an welcher Stelle der Modus steht, und trotz Handbedienung, Grenzen/Sperren, Sperren und Fenster-Einstellung. Darüber stehen nur: ein Alarm, der Hauptschalter, die Sperr-Entität, der Probebetrieb, „Wetterschutz aufheben“ in der Karte, das Ausschalten dieses Modus und der Haken „Wird vom Automatik-Schalter gesteuert“.": "🛡 Safety first: while a trigger is active the awning retracts – no matter where the mode is, and despite manual operation, limits/locks, locks and window setting. Only the following rank higher: an alarm, the main switch, the lock entity, trial mode, “Lift weather protection” in the card, switching this mode off and the option “Controlled by the automation switch”.",
   "Liegen mehrere gleichzeitig an, gilt der oberste Auslöser; mit ▲▼ änderst du die Reihenfolge.": "If several are active at once, the topmost trigger applies; change the order with ▲▼.",
   "Sensorausfall: hochfahren nach": "Sensor failure: move up after",
   "Sensorausfall: einfahren nach": "Sensor failure: retract after",
@@ -8363,7 +8722,7 @@ export const EN = {
   "Links gewinnt: Wollen mehrere Modi gleichzeitig etwas, gilt der weiter links. Ziehen zum Verschieben oder antippen und mit ◀ ▶ bewegen. Violett: Regeln aus Gruppen, blau: eigene Modi des Rollladens, grau: aus. Wird mit der Gruppe gespeichert.": "Left wins: if several modes want something at once, the one further left applies. Drag to move, or tap and use ◀ ▶. Purple: rules from groups, blue: the roller shutter's own modes, grey: off. Saved with the group.",
   "Optional (Hysterese): Zugefahren bleibt der Hitzeschutz, bis die Innentemperatur unter diesen Wert fällt – dann entspannt er nach der Verzögerung. Muss unter „Innen über“ liegen. Leer = Temperatur zählt nur zum Zufahren.": "Optional (hysteresis): heat protection stays closed until the indoor temperature drops below this value – then it relaxes after the delay. Must be below “Inside above”. Empty = temperature only counts for closing.",
   "Normalerweise gilt die Wetterstation, die du einmal unter „Einstellungen für alle Rollläden“ festlegst. Nur wenn dieser Rollladen andere Sensoren braucht (z. B. ein Lux-Sensor auf der Südseite), trägst du sie hier ein.": "Normally the weather station you set once under “Settings for all roller shutters” applies. Only if this roller shutter needs other sensors (e.g. a lux sensor on the south side), enter them here.",
-  "Begrenzer, Zeit- und Schlummermodus für die Rollläden dieser Gruppe; jeder Rollladen bekommt einen eigenen Schalter dafür. Wo er gilt, steht unter „Gilt für“, seinen Platz stellst du unter „☰ Reihenfolge“ ein.": "Limiter, time and slumber mode for the roller shutters of this group; every roller shutter gets its own switch for it. Where it applies is set under “Applies to”, its place under “☰ Order”.",
+  "Grenze/Sperre, Zeit- und Schlummermodus für die Rollläden dieser Gruppe; jeder Rollladen bekommt einen eigenen Schalter dafür. Wo er gilt, steht unter „Gilt für“, seinen Platz stellst du unter „☰ Reihenfolge“ ein. Eine Gruppenregel ersetzt nicht die Modi des Rollladens: Sie steht im Reiter „Modi“ jedes Mitglieds als violette Zeile zwischen dessen eigenen Modi, und es gilt immer der oberste Modus, der etwas will. Hat ein Rollladen zusätzlich einen eigenen Modus derselben Art, laufen beide; die Reihenfolge entscheidet.": "Limit/lock, time and slumber mode for the roller shutters of this group; every roller shutter gets its own switch for it. Where it applies is set under “Applies to”, its place under “☰ Order”. A group rule does not replace the roller shutter's own modes: it appears in each member's “Modes” tab as a purple row between its own modes, and the topmost mode that wants something always wins. If a roller shutter also has its own mode of the same kind, both run; the order decides.",
   "Gleicht deinen Lux-Sensor an das Modell an. Misst der Sensor an einem klaren Tag nur 70 % des erwarteten Werts (Klarheit ca. 70 %), trage 70 ein. Leer = zentraler Wert (bei eigenem Lux-Sensor: 100 %).": "Adjusts your lux sensor to the model. If on a clear day the sensor measures only 70 % of the expected value (clarity about 70 %), enter 70. Empty = central value (with own lux sensor: 100 %).",
   "An: Steht der Rollladen schon tiefer als die Position beim Zufahren, bleibt er dort, statt dafür aufzufahren. Nach dem Entspannen entscheidet wie immer der nächste Modus bzw. die Standardposition.": "On: if the roller shutter is already lower than the closing position, it stays there instead of opening for it. After relaxing, the next mode or the default position decides as usual.",
   "Auch solange eine passende Warnung anliegt (oft Stunden vorher). Ende erst, wenn Sensor und Warnung Ruhe geben. Stichwörter: „Einstellungen für alle Rollläden“, Karte „Wetterstation“.": "Also while a matching warning is active (often hours before). It only ends when sensor and warning are calm. Keywords: “Settings for all roller shutters”, card “Weather station”.",
@@ -8372,7 +8731,7 @@ export const EN = {
   "Normalerweise gelten die Sensoren aus „Einstellungen für alle Rollläden“ (Wetterstation). Nur wenn dieser Rollladen andere braucht, trägst du sie hier ein.": "Normally the sensors from “Settings for all roller shutters” (weather station) apply. Only if this roller shutter needs others, enter them here.",
   "Zugefahren wird nur, wenn es hell genug ist und innen und außen gleichzeitig über den Schwellen liegen. Die Sonne muss außerdem über dem Horizont stehen.": "It only closes when it is bright enough and inside and outside are above the thresholds at the same time. The sun must also be above the horizon.",
   "So lange muss die Helligkeit ununterbrochen über „Zufahren ab“ liegen. Jede Unterbrechung startet neu – ein kurzer Wolkenschatten löst nichts aus.": "The brightness must stay above “Close from” this long without interruption. Every interruption restarts – a brief cloud shadow triggers nothing.",
-  "Am Griff ⠿ ziehen oder mit ▲▼ verschieben. Gruppentasten fahren in dieser Reihenfolge; die Automatik auch, wenn eine Staffelung eingestellt ist.": "Drag the handle ⠿ or move with ▲▼. Group buttons move in this order; so does the automation when a stagger is set.",
+  "Am Griff ⠿ ziehen oder mit ▲▼ verschieben. Gruppentasten fahren in dieser Reihenfolge; die Automatik auch, wenn versetztes Fahren eingestellt ist.": "Drag the handle ⠿ or move with ▲▼. Group buttons move in this order; so does the automation when a stagger is set.",
   "Gilt für Automatik und Gruppentasten, nicht für Alarm, Wetterschutz und einzelne Handbedienung. 0 = nur der „Abstand zwischen Rollläden“.": "Applies to automation and group buttons, not to alarm, weather protection and individual manual operation. 0 = only the “gap between roller shutters”.",
   "Außerhalb dieser Bedingungen tut der Hitzeschutz nichts; ein schon zugefahrener entspannt erst nach der Verzögerung (kein Flattern).": "Outside these conditions heat protection does nothing; one already closed only relaxes after the delay (no flapping).",
   "Nachmittags und abends (Sonne westlich der Südrichtung) ist der Hitzeschutz nur aktiv, solange die Sonne mindestens so hoch steht.": "In the afternoon and evening (sun west of south) heat protection is only active while the sun is at least this high.",
@@ -8433,7 +8792,7 @@ export const EN = {
   "Seitliche Breite der Dachfläche.": "Lateral width of the roof surface.",
   "Wann ist der Hitzeschutz aktiv?": "When is heat protection active?",
   "Wetterstation dieses Rollladens": "Weather station of this roller shutter",
-  "Staffelung zwischen den Fahrten": "Stagger between movements",
+  "Versetzt fahren: Abstand zwischen den Fahrten": "Stagger between movements",
   "Bleibt zu, solange Innen über": "Stays closed while inside above",
   "Bleibt zu, solange Außen über": "Stays closed while outside above",
   "Wohin fährt der Hitzeschutz?": "Where does heat protection move to?",
@@ -8505,7 +8864,7 @@ export const EN = {
   "Sonne jetzt": "Sun now",
   "Das Fenster": "The window",
   "Dachneigung": "Roof pitch",
-  "+ Begrenzer": "+ Limiter",
+  "+ Grenze/Sperre": "+ Limit/lock",
   "+ Schlummer": "+ Slumber",
   "Neue Gruppe": "New group",
   "nach rechts": "to the right",
@@ -8564,7 +8923,7 @@ export const EN = {
   "Weitere Einstellungen zum Fahren": "More movement settings",
   "Sensor „{name}“": "Sensor “{name}”",
   "Das Fenster gilt als offen, sobald einer der Sensoren offen ist (gekippt, sobald ein Griff gekippt und keiner offen ist).": "The window counts as open as soon as one of the sensors is open (tilted as soon as a handle is tilted and none is open).",
-  "Winter- und Sommer-Plan werden getrennt eingeschaltet. Morgens endet das Zufahren, dann übernimmt die Standardposition ({position} %); „Aktiv auffahren“ braucht es nur für eine andere Position.": "Winter and summer schedule are switched on separately. In the morning closing ends, then the default position ({position} %) takes over; “Open actively” is only needed for a different position.",
+  "Winter- und Sommer-Plan werden getrennt eingeschaltet. Morgens endet das Zufahren, dann übernimmt die Standardposition ({position} %); „Selbst auffahren (statt Standardposition)“ braucht es nur für eine andere Position.": "Winter and summer schedule are switched on separately. In the morning closing ends, then the default position ({position} %) takes over; “Open by itself (instead of default position)” is only needed for a different position.",
   "<b>Ausrichtung und Verschattungen sind leer</b>, weil jedes Fenster anders liegt. Vorlage: Ausrichtung {wert}. Bitte unten in der Karte „Das Fenster“ prüfen, auch die Fensterbreite.": "<b>Orientation and shading are empty</b> because every window is different. Template: orientation {wert}. Please check in the card “The window” below, also the window width.",
   "nicht angegeben": "not specified",
   "Anzeigename": "Display name",
@@ -8573,13 +8932,13 @@ export const EN = {
   "Handbedienung": "Manual operation",
   "(Schalter aus)": "(switch off)",
   "Durch „weglassen“ greift jetzt öfter: {was}. Wenn das nicht passt, ordne die Entität zu oder prüfe die Bedingung später im Editor.": "Because of “omit” this now applies more often: {was}. If that does not fit, assign the entity or check the condition later in the editor.",
-  "Der Rollladen startet im <b>Testbetrieb</b>: Es wird gerechnet und angezeigt, aber noch nicht gefahren.": "The roller shutter starts in <b>test mode</b>: it calculates and displays but does not move yet.",
+  "Der Rollladen startet im <b>Probebetrieb</b>: Es wird gerechnet und angezeigt, aber noch nicht gefahren.": "The roller shutter starts in <b>trial mode</b>: it calculates and displays but does not move yet.",
   "„{name}“ ist angelegt": "“{name}” has been created",
-  "Der Rollladen läuft im Testbetrieb. Als Nächstes kannst du mit dem Antriebstest prüfen lassen, wie der Antrieb meldet (Fahrzeiten, Verzögerung, Handbedienung), oder die Einstellungen durchsehen.": "The roller shutter is running in test mode. Next you can use the drive test to check how the drive reports (travel times, delay, manual operation), or look through the settings.",
+  "Der Rollladen läuft im Probebetrieb. Als Nächstes kannst du mit der Messfahrt prüfen lassen, wie der Antrieb meldet (Fahrzeiten, Verzögerung, Handbedienung), oder die Einstellungen durchsehen. Achtung: Die Messfahrt bewegt den Rollladen wirklich und dauert einige Minuten.": "The roller shutter is running in trial mode. Next you can use the measurement run to check how the drive reports (travel times, delay, manual operation), or look through the settings. Note: the measurement run really moves the roller shutter and takes a few minutes.",
   "Einrichtungsassistent": "Setup assistant",
   "Schritt {n} von {gesamt}": "Step {n} of {gesamt}",
   "Damit der Rollladen z. B. bei offener Terrassentür nicht zufährt. Hat das Fenster mehrere Sensoren (z. B. Tür und Fenster), trage alle ein.": "So that the roller shutter does not close e.g. while the patio door is open. If the window has several sensors (e.g. door and window), enter all of them.",
-  "Der Schlummermodus fährt zur eingestellten Zeit zu und bleibt zu, auch wenn andere Modi auffahren würden.": "Slumber mode closes at the set time and stays closed, even if other modes would open.",
+  "Anders als der Zeitplan geht er morgens nicht von selbst auf: Der Schlummermodus fährt zur Zeit zu, die du gleich einstellst, und bleibt zu, bis jemand ihn aufhebt (z. B. durch Öffnen von Hand) – auch wenn andere Modi auffahren würden.": "Unlike the time schedule it does not open by itself in the morning: slumber mode closes at the time you set next and stays closed until someone lifts it (e.g. by opening by hand) – even if other modes would open.",
   "Nichts wird stillschweigend übernommen. „Weglassen“ entfernt Kontakt, Taste oder Bedingung.": "Nothing is taken over silently. “Omit” removes the contact, button or condition.",
   "Er wirkt erst, wenn du seinen Schalter einschaltest (Karte, Gerät oder Automation).": "It only takes effect once you switch its switch on (card, device or automation).",
   "Soll der Rollladen z. B. in der Früh zubleiben, bis ihn jemand von Hand öffnet?": "Should the roller shutter stay closed, e.g. in the morning, until someone opens it by hand?",
@@ -8604,14 +8963,14 @@ export const EN = {
   "Bitte den Rollladen (Cover) wählen.": "Please choose the roller shutter (cover).",
   "Ohne Assistent (leeres Formular)": "Without assistant (empty form)",
   "+ Mittagsschlaf (feste Position)": "+ Midday nap (fixed position)",
-  "an Befehlen in Home Assistant": "by commands in Home Assistant",
-  "an Rückmeldungen des Antriebs": "by feedback from the drive",
+  "nur über Home Assistant": "only via Home Assistant",
+  "auch am Antrieb selbst": "also on the drive itself",
   "Bitte einen Namen eintragen.": "Please enter a name.",
   "z. B. Tür oder Fenster links": "e.g. door or left window",
   "+ Haustier / Lüften (Grenze)": "+ Pet / airing (limit)",
   "Womit möchtest du anfangen?": "How do you want to start?",
   "Was gehört zu diesem Raum?": "What belongs to this room?",
-  "noch offen (Antriebstest)": "still open (drive test)",
+  "noch offen (Messfahrt)": "still open (measurement run)",
   "Gibt es Sonderzeiträume?": "Are there special periods?",
   "Entität für diesen Raum": "Entity for this room",
   "+ Nächster Rollladen": "+ Next roller shutter",
@@ -8622,6 +8981,12 @@ export const EN = {
   "wird weggelassen": "will be omitted",
   "Sensor entfernen": "Remove sensor",
   "+ Frost (Sperre)": "+ Frost (block)",
+  "<b>Beispiel Einbruchschutz:</b> Art „Feste Position“ mit 0 %, Bedingung auf eine beliebige Entität, z. B. ein abgeschlossenes Türschloss (weitere Bedingungen mit UND, z. B. Licht aus oder niemand zu Hause). Mit „Erst nach“ (z. B. 2 Min.) löst ein versehentliches Abschließen nichts aus. Steht die Grenze/Sperre in der Modus-Liste über dem Zeit-Modus, fährt sie schon vor der regulären Schließzeit zu; endet die Bedingung, entscheiden die anderen Modi wieder neu, und Verpasstes wird so nachgeholt. Mit der Art „Grenze“ lässt sich ebenso begrenzen, z. B. nie ganz zu, solange eine Entität an ist.": "<b>Example burglary protection:</b> type “Fixed position” at 0 %, condition on any entity, e.g. a locked door lock (more conditions with AND, e.g. light off or nobody home). With “Only after” (e.g. 2 min) an accidental lock does nothing. If the limit/lock is above the Time mode in the mode list, it closes before the regular closing time; when the condition ends, the other modes decide anew and anything missed is caught up. With the type “Limit” you can limit in the same way, e.g. never fully closed while an entity is on.",
+  "Die Standardposition fehlt – bitte im Schritt „Antrieb“ eintragen.": "The default position is missing – please enter it in the “Drive” step.",
+  "Mittagsschlaf: hält zu bestimmten Zeiten eine feste Position (z. B. 30 %).": "Midday nap: holds a fixed position at certain times (e.g. 30 %).",
+  "Haustier / Lüften: begrenzt den Rollladen auf einen Bereich, z. B. nie ganz zu.": "Pet / airing: confines the roller shutter to a range, e.g. never fully closed.",
+  "Jede Grenze/Sperre kann zusätzlich an eine Bedingung geknüpft werden: eine Entität wie ein Licht, ein Türschloss oder die Anwesenheit. Dann wirkt sie nur, solange die Bedingung erfüllt ist. Du stellst das nach dem Hinzufügen unter „Wann wirkt die Grenze/Sperre?“ ein.": "Any limit/lock can also be tied to a condition: an entity such as a light, a door lock or presence. It then only applies while the condition is met. You set this after adding it, under “When does the limit/lock apply?”.",
+  "Frost: sperrt automatische Fahrten, solange es friert.": "Frost: blocks automatic moves while it is freezing.",
   "+ Sonderzeitraum": "+ Special period",
   "Außen oder innen": "Outside or inside",
   "Haustierschutz": "Pet protection",
@@ -8652,7 +9017,7 @@ export const EN = {
   "beobachten": "observe",
   "anderes Cover": "other cover",
   "Komplett": "Everything",
-  "Alles: Fahrten mit allen Meldungen, Stopp, Position, Handbedienung und Beobachten. Ergibt Vorschläge für das ganze Fahrverhalten.": "Everything: runs with all reports, stop, position, manual operation and observation. Gives suggestions for the whole movement behaviour.",
+  "Alles: Fahrten mit allen Meldungen, Stopp, Position, Handbedienung und Beobachten. Ergibt Vorschläge für alle Antriebswerte.": "Everything: runs with all reports, stop, position, manual operation and observation. Gives suggestions for the whole drive values.",
   "Nur Fahrzeiten": "Travel times only",
   "Mehrere Durchläufe ganz zu und ganz auf mit Pause gegen Überhitzung; vorgeschlagen wird die längste Zeit plus Puffer (10 %, mindestens 2 Sekunden).": "Several cycles fully closed and fully open with a pause against overheating; suggested is the longest time plus a margin (10 %, at least 2 seconds).",
   "Nur Stopp und Position": "Stop and position only",
@@ -8682,16 +9047,16 @@ export const EN = {
   "Keine Bedienung am Rollladen": "No control at the roller shutter",
   "Nicht testen": "Do not test",
   "Der Test bittet dich, den Rollladen einmal direkt zu fahren (Wandschalter, Fernbedienung oder App des Herstellers). Daran sieht er, ob Handbedienung gemeldet wird. „Fertig“ erst drücken, wenn er wieder steht.": "The test asks you to operate the roller shutter once directly (wall switch, remote control or the manufacturer’s app). This shows whether manual operation is reported. Press “Done” only when it has stopped again.",
-  "Nur über Home Assistant bedienbar. Ohne eigene Bedienung kann eine Bewegung ohne Befehl aus Home Assistant nur eine falsche Meldung sein: Vorschlag „Befehlen in Home Assistant“. Wandschalter und Karten in Home Assistant zählen weiter.": "Can only be operated via Home Assistant. Without controls of its own, a movement without a command from Home Assistant can only be a false report: suggestion “Commands in Home Assistant”. Wall switches and cards in Home Assistant still count.",
-  "„Handbedienung erkennen an“ bleibt offen; dann bitte selbst einstellen.": "“Detect manual operation by” stays unset; please choose it yourself.",
+  "Nur über Home Assistant bedienbar. Ohne eigene Bedienung kann eine Bewegung ohne Befehl aus Home Assistant nur eine falsche Meldung sein: Vorschlag „Nur über Home Assistant“. Wandschalter und Karten in Home Assistant zählen weiter.": "Can only be operated via Home Assistant. Without controls of its own, a movement without a command from Home Assistant can only be a false report: suggestion “Only via Home Assistant”. Wall switches and cards in Home Assistant still count.",
+  "„Wie wird dieser Rollladen bedient?“ bleibt offen; dann bitte selbst einstellen.": "“How is this roller shutter operated?” stays unset; please choose it yourself.",
   "Manche Antriebe (z. B. Velux an der KLF200) melden falsche Sprünge, wenn ein anderes Cover am selben Gateway fährt. Das gewählte Cover fährt dazu kurz in die Gegenrichtung und danach zurück an seinen Platz.": "Some drives (e.g. Velux on the KLF200) report false jumps when another cover on the same gateway is running. For this the chosen cover briefly moves in the opposite direction and then back to where it was.",
   "Kein anderes Cover derselben Plattform gefunden.": "No other cover of the same platform found.",
   "Dauer etwa 1 Minute.": "Takes about 1 minute.",
   "Dauer etwa {n} Minuten.": "Takes about {n} minutes.",
   "Gespeichert: auf {auf} s, zu {zu} s. Löscht beide Fahrzeiten.": "Saved: opening {auf} s, closing {zu} s. Deletes both travel times.",
-  "Testfahrten, bei denen Shuttermind jede Meldung des Antriebs aufzeichnet. Daraus schlägt es das Fahrverhalten vor: Meldet „öffnet/schließt“, Verzögerung der Rückmeldung, Fahrzeiten, Position anfahrbar, Stopp möglich und woran Handbedienung erkannt wird. Du kannst alles auf einmal oder nur einen Teil messen; übernommen wird nur, was du auswählst.": "Test runs during which Shuttermind records every report of the drive. From them it suggests the movement behaviour: reports “opening/closing”, feedback delay, travel times, position can be set, stop possible and how manual operation is detected. You can measure everything at once or only a part; only what you select is applied.",
+  "Testfahrten, bei denen Shuttermind jede Meldung des Antriebs aufzeichnet. Daraus schlägt es die Antriebswerte vor: Meldet „öffnet/schließt“, Verzögerung der Rückmeldung, Fahrzeiten, Position anfahrbar, Stopp möglich und woran Handbedienung erkannt wird. Du kannst alles auf einmal oder nur einen Teil messen; übernommen wird nur, was du auswählst.": "Test runs during which Shuttermind records every report of the drive. From them it suggests the drive values: reports “opening/closing”, feedback delay, travel times, position can be set, stop possible and how manual operation is detected. You can measure everything at once or only a part; only what you select is applied.",
   "Der Rollladen fährt wirklich": "The roller shutter really moves",
-  "– auch im Testbetrieb. Die Automatik pausiert währenddessen. Der Rollladen muss vorher gespeichert sein.": "– even in test mode. The automation pauses meanwhile. The roller shutter must be saved beforehand.",
+  "– auch im Probebetrieb. Die Automatik pausiert währenddessen. Der Rollladen muss vorher gespeichert sein.": "– even in trial mode. The automation pauses meanwhile. The roller shutter must be saved beforehand.",
   "bei {t} °C": "at {t} °C",
   "sollte auf {ziel} %, stand auf {ist} %": "should have gone to {ziel} %, was at {ist} %",
   "vermutlich festgefroren": "probably frozen",
@@ -8715,7 +9080,7 @@ export const EN = {
   "– alles übernommen": "– all applied",
   "Vorschläge zum Übernehmen": "Suggestions to apply",
   "Vorschläge – alles übernommen": "Suggestions – all applied",
-  "(außer im Testbetrieb). Ein festgehaltener Modus endet <b>automatisch nach 30 Minuten</b>, beim Zurücksetzen oder mit „Test beenden“.": "(except in test mode). A forced mode ends <b>automatically after 30 minutes</b>, on reset or with “End test”.",
+  "(außer im Probebetrieb). Ein festgehaltener Modus endet <b>automatisch nach 30 Minuten</b>, beim Zurücksetzen oder mit „Test beenden“.": "(except in trial mode). A forced mode ends <b>automatically after 30 minutes</b>, on reset or with “End test”.",
   "Es gilt der zuletzt <b>gespeicherte</b> Stand des Rollladens": "The last <b>saved</b> state of the roller shutter applies",
   "– du hast ungespeicherte Änderungen": "– you have unsaved changes",
   "Dasselbe geht auch über die Entitäten „Test: Modus festhalten“ und „Test: Schlummermodus auslösen“ sowie die Aktionen": "The same also works via the entities “Test: hold mode” and “Test: trigger slumber mode” and the actions",
@@ -8723,15 +9088,15 @@ export const EN = {
   "nicht unter {p} %": "not below {p} %",
   "nicht über {p} %": "not above {p} %",
   "Grund": "Reason",
-  "Nur Rechnen – es wird nichts gefahren und nichts gespeichert. Gerechnet wird mit den gespeicherten Einstellungen und dem aktuellen Stand (Schalter, Schlummermodus, Pausen). Hitzeschutz und künftige Zeitpunkte „Nach der Helligkeit“ hängen von Sensorwerten ab und werden nicht vorhergesagt; Bedingungen (Alternative Position, Begrenzer) gelten so wie zuletzt ausgewertet.": "Calculation only – nothing is moved and nothing is saved. It uses the saved settings and the current state (switches, slumber mode, pauses). Heat protection and future points in time “By brightness” depend on sensor values and are not predicted; conditions (alternative position, limiter) apply as last evaluated.",
+  "Nur Rechnen – es wird nichts gefahren und nichts gespeichert. Gerechnet wird mit den gespeicherten Einstellungen und dem aktuellen Stand (Schalter, Schlummermodus, Pausen). Hitzeschutz und künftige Zeitpunkte „Nach der Helligkeit“ hängen von Sensorwerten ab und werden nicht vorhergesagt; Bedingungen (Alternative Position, Grenze/Sperre) gelten so wie zuletzt ausgewertet.": "Calculation only – nothing is moved and nothing is saved. It uses the saved settings and the current state (switches, slumber mode, pauses). Heat protection and future points in time “By brightness” depend on sensor values and are not predicted; conditions (alternative position, limit/lock) apply as last evaluated.",
   "Fahrzeit auf und Fahrzeit zu löschen?": "Delete opening time and closing time?",
   "Fehlgeschlagen: {fehler}": "Failed: {fehler}",
   "Modus „{modus}“ ist festgehalten bis {bis} Uhr.": "Mode “{modus}” is forced until {bis}.",
   "Der Schlummermodus wird sofort ausgelöst, danach lässt sich das Aufheben ausprobieren (Öffnen von Hand, Knopf „Schlummermodus aufheben“ oder Reset).": "Slumber mode is triggered immediately; then you can try out ending it (opening by hand, the “Cancel slumber mode” button or reset).",
-  "Der Modus gilt unabhängig von Zeiten und Bedingungen als aktiv und liefert seine Position. Fenster-Verhalten, Begrenzer und Sperren wirken weiter.": "The mode counts as active regardless of times and conditions and supplies its position. Window behaviour, limiters and locks still apply.",
+  "Der Modus gilt unabhängig von Zeiten und Bedingungen als aktiv und liefert seine Position. Fenster-Verhalten, Grenze/Sperre und Sperren wirken weiter.": "The mode counts as active regardless of times and conditions and supplies its position. Window behaviour, limits/locks and locks still apply.",
   "Einen Modus von Hand festhalten, um Positionen und Verhalten auszuprobieren, ohne auf Zeiten zu warten.": "Force a mode by hand to try out positions and behaviour without waiting for times.",
   "Je Durchlauf einmal ganz zu und ganz auf. Mehr Durchläufe = genauere Fahrzeit.": "Each cycle fully closed and fully open once. More cycles = more accurate travel time.",
-  "Vorschläge des Antriebstests übernommen – bitte speichern.": "Drive test suggestions applied – please save.",
+  "Vorschläge der Messfahrt übernommen – bitte speichern.": "Measurement run suggestions applied – please save.",
   "Damit der Motor nicht überhitzt. Standard 2 Minuten.": "So that the motor does not overheat. Default 2 minutes.",
   "Ein anderes Cover derselben Plattform fahren lassen": "Let another cover of the same platform run",
   "Test beendet – die normale Automatik gilt wieder.": "Test ended – the normal automation applies again.",
@@ -8747,7 +9112,7 @@ export const EN = {
   "Fahrzeiten zurücksetzen": "Reset travel times",
   "Schlummermodus testen": "Test slumber mode",
   "Verlauf an diesem Tag": "Course of this day",
-  "Antriebstest starten": "Start drive test",
+  "Messfahrt starten": "Start measurement run",
   "Meldet der Antrieb": "Reported by the drive",
   "Vorschau berechnen": "Calculate preview",
   "Wie es dazu kommt": "How this comes about",
@@ -8817,7 +9182,7 @@ export const EN = {
   "Noch keine Entscheidung bekannt – der Rollladen muss gespeichert und geladen sein.": "No decision known yet – the roller shutter must be saved and loaded.",
   "Automatik aus": "Automation off",
   "Automatik an": "Automation on",
-  "Testbetrieb (fährt nicht)": "Test mode (does not move)",
+  "Probebetrieb (fährt nicht)": "Trial mode (does not move)",
   "Schlummermodus hält": "Slumber mode is holding",
   "Handbedienung bis {zeit}": "Manual operation until {zeit}",
   "Fahrbefehle gesperrt bis {zeit}": "Move commands locked until {zeit}",
@@ -9033,6 +9398,8 @@ const STIL = `
   .fv-block .info-hinweis { margin-top: 8px; border-left: 3px solid var(--warning-color, #ffa600); }
   .karten-raster + .karte { margin-top: 16px; }
   .kopfzeile { margin-bottom: 12px; }
+  .stand { margin: -8px 0 8px; }
+  .stand-neustart { color: var(--warning-color, #ff9800); }
   .regel > .info-hinweis, .regel > .raster { margin-bottom: 12px; }
   .regel { border: 1px solid var(--divider-color, #444); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   @media (max-width: 480px) { .zeile-karte.schwach { flex-wrap: wrap; } .zeile-karte.schwach .satz { flex-basis: 100%; } }
@@ -9054,6 +9421,30 @@ const STIL = `
   /* Tabs */
   .tabs, .modus-tabs, .unter-tabs { display:flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; box-shadow: inset 0 -2px 0 var(--divider-color, #ddd); margin: 8px 0 14px; }
   .tabs > *, .modus-tabs > *, .unter-tabs > * { flex: 0 0 auto; white-space: nowrap; }
+  /* Verlauf am Rand, solange die Leiste seitlich weiterläuft */
+  .leiste-huelle { position: relative; }
+  .leiste-pfeil { display: none; position: absolute; top: 50%; transform: translateY(-55%); width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--divider-color, #555); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font-size: 1.1em; line-height: 1; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.4); z-index: 1; }
+  .leiste-pfeil.links { left: 2px; } .leiste-pfeil.rechts { right: 2px; }
+  .leiste-huelle.mehr-links > .leiste-pfeil.links, .leiste-huelle.mehr-rechts > .leiste-pfeil.rechts { display: block; }
+  .vorschlaege { max-height: 40vh; overflow-y: auto; margin-top: 4px; border: 1px solid var(--divider-color, #555); border-radius: 8px; background: var(--card-background-color, #1c1c1c); }
+  .vorschlag { padding: 10px 12px; border-bottom: 1px solid var(--divider-color, #333); cursor: pointer; }
+  .vorschlag:last-child { border-bottom: 0; }
+  .vorschlag b { display: block; font-weight: 500; }
+  .vorschlag span { display: block; opacity: .7; font-size: .85em; }
+  .leiste-huelle > nav { margin-top: 0; margin-bottom: 0; }
+  .leiste-huelle.mehr-rechts > nav { padding-right: 34px; }
+  .leiste-huelle.mehr-links > nav { padding-left: 34px; }
+  .leiste-huelle { margin: 8px 0 14px; }
+  /* schmal: bei den Hauptreitern zeigt nur der gewählte den Namen, die anderen nur ihr Symbol */
+  /* schmal: Symbol mit kleiner Beschriftung darunter, damit alle Reiter ohne Wischen zu sehen und zu erkennen sind */
+  @media (max-width: 560px) {
+    nav.tabs-symbole .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 6px 5px; }
+    nav.tabs-symbole .r-symbol { font-size: 1.25em; line-height: 1.1; }
+    nav.tabs-symbole .r-name { display: block; font-size: .66em; line-height: 1.1; text-align: center; white-space: normal; max-width: 70px; }
+  }
+  nav.mehr-rechts { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  nav.mehr-links { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+  nav.mehr-links.mehr-rechts { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
   .tab, .modus-tab, .unter-tab { background: transparent; border: none; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 16px; font-size: 1em; color: var(--secondary-text-color); cursor: pointer; }
   .tab.aktiv, .modus-tab.aktiv, .unter-tab.aktiv { color: var(--primary-text-color); border-bottom-color: var(--primary-color, #03a9f4); font-weight: 600; }
   .modus-tab { padding: 8px 12px; font-size: .95em; } .modus-tab.aus { opacity: .55; }
@@ -9159,6 +9550,10 @@ const STIL = `
   /* Meldungen */
   .meldung { border-radius: 10px; padding: 10px 16px; margin: 10px 0; }
   .meldung.fehler { background: var(--error-color, #c62828); color: #fff; } .meldung ul { margin: 6px 0 0; padding-left: 20px; }
+  fieldset.abhaengig { border: 0; padding: 0; margin: 0; min-width: 0; }
+  fieldset.abhaengig.ausgegraut { opacity: .42; filter: grayscale(.7); pointer-events: none; user-select: none; }
+  .rk-zeile.at-fehlt { color: var(--warning-color, #ffa000); } .rk-zeile.at-ok { color: var(--success-color, #43a047); }
+  .noch-zu-tun ul { margin: 6px 0 0; padding-left: 20px; } .noch-zu-tun li { margin: 4px 0; color: var(--primary-text-color); }
   .meldung.warn { border: 1px solid var(--warning-color, #ffa000); color: var(--warning-color, #ffa000); }
   /* Hinweis mit Inhalt (Liste, Knöpfe): ruhiger Text, nur Rand und Überschrift tragen die Warnfarbe */
   .meldung.cover-wechsel { color: var(--primary-text-color); border-width: 1px 1px 1px 4px; }

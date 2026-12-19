@@ -6,16 +6,16 @@ Ausblenden) und einen ``text``; ändert sich der Text, gilt ein ausgeblendeter H
 
 Arten:
 - ``verdeckt``: ein Modus kommt nie zum Zug, weil ein höherer immer eine Position meldet (ein Zeitmodus mit
-  Auffahren; ein Begrenzer mit fester Position zählt nicht, er wird über seinen Schalter benutzt)
+  Auffahren; eine Grenze/Sperre mit fester Position zählt nicht, er wird über seinen Schalter benutzt)
 - ``vor_hand``: ein Modus über „Manuell“ lässt Handbefehle ablehnen, solange er eine Position hält
-- ``begrenzer``: ein Begrenzer ohne Wirkung oder zwei Begrenzer, die sich widersprechen
+- ``begrenzer``: eine Grenze/Sperre ohne Wirkung oder zwei Grenzen/Sperren, die sich widersprechen
 - ``quelle``: ein Modus braucht einen Sensor, der weder beim Rollladen noch zentral eingetragen ist
 - ``zeitpunkt``: Zeitangaben, die sich widersprechen
 - ``testbetrieb``: der Rollladen fährt nicht wirklich
 - ``zwischenposition``: der Antrieb kann nur ganz auf oder zu, die Einstellungen wollen Zwischenwerte
 - ``rueckmeldung``: der Antrieb meldet kein „öffnet/schließt“, und weder Fahrzeit noch Verzögerung der
   Rückmeldung sind eingetragen: eine spät gemeldete eigene Fahrt kann als Handbedienung gelten
-- ``fahrverhalten``: Felder des Fahrverhaltens sind noch offen (Antriebstest)
+- ``fahrverhalten``: Felder der Antriebswerte sind noch offen (Messfahrt)
 - ``spruenge``: der Antrieb hat wiederholt die Position ohne Befehl gewechselt und ist zurückgesprungen,
   erkannt wird Handbedienung aber an seinen Rückmeldungen
 
@@ -38,7 +38,7 @@ from .wetterschutz import WetterschutzEinstellungen
 from .zeit import Plan, ZeitEinstellungen
 
 ARTEN = ("verdeckt", "vor_hand", "begrenzer", "quelle", "zeitpunkt", "testbetrieb", "zwischenposition", "rueckmeldung", "spruenge", "fahrverhalten")
-# Modi, die eine Position melden können (Begrenzer nur mit fester Position)
+# Modi, die eine Position melden können (Grenze/Sperre nur mit fester Position)
 _MIT_POSITION = ("manuell", "zeit", "sonderzeitraum", "schlummer", "hitzeschutz", "wetterschutz")
 
 
@@ -90,7 +90,7 @@ def _pausiert_am_fenster(m: Modus, plaene: list[Plan] | None = None) -> bool:
 def _immer_position(m: Modus) -> tuple[bool, bool]:
     """(meldet immer eine Position, kann am Fenster aussetzen).
 
-    Nur der Zeitmodus mit Auffahren in jeder Jahreszeit: Er läuft dauerhaft. Ein Begrenzer mit fester Position
+    Nur der Zeitmodus mit Auffahren in jeder Jahreszeit: Er läuft dauerhaft. Eine Grenze/Sperre mit fester Position
     (z. B. Schlafen) ist meist über seinen Schalter aus und verdeckt deshalb nichts.
     """
     if m.typ != "zeit":
@@ -380,7 +380,7 @@ def _spruenge(r: Rollladen, anzahl: int | None, optionen: dict[str, Any]) -> lis
         return []
     return [Hinweis(
         "spruenge", "spruenge",
-        tr("Der Antrieb hat in den letzten {tage} Tagen mindestens {schwelle}-mal ohne Befehl eine andere Position gemeldet und ist kurz darauf zurückgesprungen (falsche Rückmeldung). Solche Sprünge gelten als Handbedienung; besser „Handbedienung erkennen an: Befehlen in Home Assistant“ wählen.", tage=tage, schwelle=schwelle),
+        tr("Der Antrieb hat in den letzten {tage} Tagen mindestens {schwelle}-mal ohne Befehl eine andere Position gemeldet und ist kurz darauf zurückgesprungen (falsche Rückmeldung). Solche Sprünge gelten als Handbedienung; besser „Nur über Home Assistant“ bei „Wie wird dieser Rollladen bedient?“ wählen.", tage=tage, schwelle=schwelle),
     )]
 
 
@@ -418,13 +418,13 @@ def pruefe(
     if r.testbetrieb if testbetrieb is None else testbetrieb:
         hinweise.append(Hinweis(
             "testbetrieb", "testbetrieb",
-            tr("Testbetrieb ist an: Shuttermind entscheidet, fährt den Rollladen aber nicht."),
+            tr("Probebetrieb ist an: Shuttermind entscheidet, fährt den Rollladen aber nicht."),
         ))
     if offen := r.fahrverhalten_offen():
         hinweise.append(Hinweis(
             "fahrverhalten", "fahrverhalten",
-            tr("Fahrverhalten noch offen: {offen}. Bitte den Antriebstest (Reiter „Testen“) durchführen und die Vorschläge "
-               "übernehmen. Solange der Testbetrieb an ist, lässt er sich erst danach ausschalten.", offen=', '.join(offen)),
+            tr("Antriebswerte noch offen: {offen}. Bitte die Messfahrt (Reiter „Testen“) durchführen und die Vorschläge "
+               "übernehmen. Solange der Probebetrieb an ist, lässt er sich erst danach ausschalten.", offen=', '.join(offen)),
         ))
     hinweise += _zwischenpositionen(r, hat_position)
     hinweise += _rueckmeldung(r, meldet_fahrstatus)

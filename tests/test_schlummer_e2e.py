@@ -634,7 +634,7 @@ async def test_helligkeits_pause_ueberlebt_neustart_ueber_den_mittag(hass, freez
     assert "zeit" in koordinator.zeit_pause_bis
 
 
-# --- Manuelle Pause ändert nichts am Latch, ein endender Begrenzer bewertet ihn neu ---------------
+# --- Manuelle Pause ändert nichts am Latch, eine endende Grenze/Sperre bewertet ihn neu ---------------
 
 KATZE = "binary_sensor.katze"
 
@@ -642,7 +642,7 @@ KATZE = "binary_sensor.katze"
 def _mit_begrenzer(einstellungen, oben=False):
     daten = _daten()
     begrenzer = {
-        "id": "begr", "typ": "begrenzer", "name": "Begrenzer",
+        "id": "begr", "typ": "begrenzer", "name": "Grenze/Sperre",
         "fenster_verhalten": {"standard": {"aktion": "ignorieren"}, "pro_zustand": {}},
         "einstellungen": {
             **einstellungen,
@@ -655,7 +655,7 @@ def _mit_begrenzer(einstellungen, oben=False):
 
 
 async def _begrenzer_endet(hass, freezer, start, einstellungen, ende, oben=False):
-    """Latch um 20:00, der Begrenzer wirkt; zum Zeitpunkt ``ende`` geht er aus. Liefert die Befehle danach."""
+    """Latch um 20:00, die Grenze/Sperre wirkt; zum Zeitpunkt ``ende`` geht er aus. Liefert die Befehle danach."""
     hass.states.async_set(KATZE, "on")
     await start(_mit_begrenzer(einstellungen, oben))
     befehle = []
@@ -701,7 +701,7 @@ async def test_fester_begrenzer_endet_in_der_nacht_ohne_zwischenfahrt(hass, free
     for minute in (5, 10, 15):
         await _weiter(hass, freezer, _t(27, 20, minute))
     assert _latch(hass).state == "set"
-    hass.states.async_set(KATZE, "on")  # der Begrenzer übernimmt
+    hass.states.async_set(KATZE, "on")  # die Grenze/Sperre übernimmt
     await _weiter(hass, freezer, _t(27, 21, 0))
     assert setze and _latch(hass).state == "set"
     _zu(hass, 30)

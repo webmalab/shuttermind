@@ -36,7 +36,7 @@
     {
       "id": "begrenzer",
       "typ": "begrenzer",
-      "name": "Begrenzer",
+      "name": "Grenze/Sperre",
       "aktiv": true,
       "automatik_gesteuert": true,
       "mindest_abstand_s": null,

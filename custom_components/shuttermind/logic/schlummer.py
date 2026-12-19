@@ -71,6 +71,8 @@ class SchlummerEinstellungen:
     jahreszeit_entitaet: str | None = None
     sommer: SchlummerPlan = field(default_factory=_plan_sommer)
     winter: SchlummerPlan = field(default_factory=_plan_winter)
+    # An: Der Sommer-Plan ist eine Kopie des Winter-Plans (wird beim Laden aus den Winter-Daten gebildet).
+    sommer_wie_winter: bool = False
     gueltig_bis: str = GUELTIG_BIS_STANDARD  # Ereignis, bei dem ein Auslöser verfällt
     ende: Zeitpunkt | None = None  # optionales automatisches Ende des Latch
     aufheben_bei_manuell: bool = True
@@ -81,9 +83,13 @@ class SchlummerEinstellungen:
         if not isinstance(plaene, dict):
             raise TypeError(tr("plaene muss ein Objekt sein"))
         ende = d.get("ende")
+        wie_winter = d.get("sommer_wie_winter") is True
+        if wie_winter:
+            plaene = {**plaene, "sommer": plaene.get("winter") or _plan_winter().zu_dict()}
         return cls(
             jahreszeit_modus=d.get("jahreszeit_modus", "automatisch"),
             jahreszeit_entitaet=d.get("jahreszeit_entitaet"),
+            sommer_wie_winter=wie_winter,
             sommer=SchlummerPlan.aus_dict(plaene["sommer"]) if "sommer" in plaene else _plan_sommer(),
             winter=SchlummerPlan.aus_dict(plaene["winter"]) if "winter" in plaene else _plan_winter(),
             gueltig_bis=d.get("gueltig_bis", GUELTIG_BIS_STANDARD),
@@ -95,6 +101,7 @@ class SchlummerEinstellungen:
         return {
             "jahreszeit_modus": self.jahreszeit_modus,
             "jahreszeit_entitaet": self.jahreszeit_entitaet,
+            "sommer_wie_winter": self.sommer_wie_winter,
             "plaene": {"sommer": self.sommer.zu_dict(), "winter": self.winter.zu_dict()},
             "gueltig_bis": self.gueltig_bis,
             "ende": self.ende.zu_dict() if self.ende else None,

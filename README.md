@@ -18,7 +18,7 @@ Jeder Rollladen bekommt eine Liste von **Modi**. Wollen mehrere gleichzeitig etw
 | Zeit | Zu- und Auffahren nach Uhrzeit, Sonnenereignis oder Helligkeit, getrennt für Sommer und Winter. |
 | Sonderzeitraum | Abweichendes Verhalten in einem Zeitraum, z. B. Urlaub. |
 | Schlummer | Fährt zu und bleibt zu, bis jemand öffnet oder den Modus aufhebt. |
-| Begrenzer | Mindest- oder Höchstposition oder feste Position unter einer Bedingung, z. B. beim Mittagsschlaf. |
+| Grenze/Sperre | Mindest- oder Höchstposition oder feste Position unter einer Bedingung, z. B. beim Mittagsschlaf. |
 | Hitzeschutz | Beschattet nach Helligkeit, Temperatur und Sonnenstand, auch mit Vordächern und Horizont. |
 | Wetterschutz | Reagiert auf Warnmeldungen oder eigene Sensoren. |
 
@@ -56,6 +56,12 @@ Den Ordner `custom_components/shuttermind/` nach `<config>/custom_components/` k
 
 ## So sieht es aus
 
+Neue Rollläden legst du mit dem **Einrichtungsassistenten** an: Er fragt Schritt für Schritt nach Antrieb, Fenstern und Modi und legt den Rollladen im Probebetrieb an.
+
+![Einrichtungsassistent: erster Schritt](bilder/seiten/assistent-start-1.png)
+
+*Der erste Schritt des Assistenten: leer anfangen oder einen vorhandenen Rollladen als Vorlage kopieren. Danach folgen Fragen zu Antrieb, Fenster, Zeit, Hitzeschutz und weiteren Modi; jeder Schritt ist im Handbuch erklärt ([Seitenreferenz](HANDBUCH_SEITEN.md#einrichtungsassistent)).*
+
 Jeder Rollladen hat einen Editor mit den Reitern *Allgemein*, *Fenster*, *Wandschalter*, *Modi*, *Testen* und *Diagnose*. Im Reiter *Modi* legst du die Reihenfolge fest; Kacheln darunter fügen neue Modi hinzu.
 
 ![Reiter „Modi“: Reihenfolge und Zusammenfassung jedes Modus](bilder/editor-modi.png)
@@ -64,22 +70,22 @@ Jeder Modus hat eigene Einstellungen und sagt in einem Satz, was er gerade tut, 
 
 ![Der Hitzeschutz im Editor](bilder/modus-hitzeschutz.png)
 
-Der **Antriebstest** findet heraus, was dein Antrieb meldet und kann, und wie lange er fährt:
+Die **Messfahrt** findet heraus, was dein Antrieb meldet und kann, und wie lange er fährt:
 
-![Reiter „Testen“ mit Antriebstest und Vorschau](bilder/editor-testen.png)
+![Reiter „Testen“ mit Messfahrt und Vorschau](bilder/editor-testen.png)
 
-Mehr Bilder und die Erklärung jedes Reiters stehen im [Handbuch](HANDBUCH.md#das-panel-im-überblick).
+Zu jeder Seite und jedem Schritt des Assistenten gibt es ein Bild je Bereich mit der Erklärung aller Felder in der [Seitenreferenz](HANDBUCH_SEITEN.md); den Überblick gibt das [Handbuch](HANDBUCH.md#das-panel-im-überblick).
 
 ## Die ersten Schritte
 
 1. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Shuttermind*. In der Seitenleiste erscheint **Shuttermind**.
 2. Im Panel **„+ Rollladen“** wählen. Der Assistent fragt Schritt für Schritt: welches Cover, welche Fenster, welche Modi.
-3. Im Reiter **„Testen“** den **Antriebstest** starten. Er findet heraus, was dein Antrieb meldet und kann, und wie lange er fährt.
-4. Ein paar Tage im **Testbetrieb** lassen: Shuttermind rechnet, fährt aber nicht. Der Sensor *Status* und das Protokoll zeigen, was es getan hätte und warum.
-5. Passt alles, den Schalter **„Testbetrieb“** ausschalten.
+3. Im Reiter **„Testen“** die **Messfahrt** starten. Sie findet heraus, was dein Antrieb meldet und kann, und wie lange er fährt.
+4. Ein paar Tage im **Probebetrieb** lassen: Shuttermind rechnet, fährt aber nicht. Der Sensor *Status* und das Protokoll zeigen, was es getan hätte und warum.
+5. Passt alles, den Schalter **„Probebetrieb“** ausschalten.
 
 > [!WARNING]
-> **Türen:** Ohne Einstellung für „offen“ fährt ein Rollladen auch bei offener Balkon- oder Terrassentür zu – du kannst dich aussperren. Lege das Fenster-Verhalten an, bevor du den Testbetrieb ausschaltest.
+> **Türen:** Ohne Einstellung für „offen“ fährt ein Rollladen auch bei offener Balkon- oder Terrassentür zu – du kannst dich aussperren. Lege das Fenster-Verhalten an, bevor du den Probebetrieb ausschaltest.
 
 Shuttermind ist keine Sicherheitseinrichtung. Verlass dich beim Schutz vor Sturm, Feuer oder Einbruch nicht allein darauf.
 
@@ -87,11 +93,17 @@ Shuttermind ist keine Sicherheitseinrichtung. Verlass dich beim Schutz vor Sturm
 
 In der Kartenauswahl des Dashboards stehen nach der Installation drei Karten: **Rollladen**, **Gruppe** und **Verwaltung**. Eine Ressource muss nicht eingetragen werden.
 
-![Karte „Rollladen“](bilder/karte-kinderzimmer.png)
+![Karte „Rollladen“](bilder/karte-buero.png)
+
+*Die Karte „Rollladen“: Position, Auf/Stopp/Zu, aktueller Status und nächste Änderung.*
+
 ![Karte „Verwaltung“](bilder/karte-verwaltung.png)
+
+*Die Karte „Verwaltung“: Überblick und zentrale Schalter.*
 
 ## Mehr
 
 - [Handbuch](HANDBUCH.md): alle Funktionen im Einzelnen, Entitäten, Dienste, Ereignisse.
+- [Seitenreferenz](HANDBUCH_SEITEN.md): jede Seite des Panels mit Bild und der Erklärung aller Felder.
 - [Fehler melden](https://github.com/webmalab/shuttermind/issues): bitte die Diagnose-Datei anhängen (*Geräte & Dienste → Shuttermind → ⋮ → Diagnose herunterladen*).
 - Lizenz: [MIT](LICENSE).

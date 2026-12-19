@@ -1,4 +1,4 @@
-"""Schalter je Rollladen: Automatik und Testbetrieb."""
+"""Schalter je Rollladen: Automatik und Probebetrieb."""
 from __future__ import annotations
 
 from hashlib import md5
@@ -41,7 +41,7 @@ async def async_setup_entry(
         entferne_verwaiste(hass, entry.entry_id, "switch", steuerung.gruppe.id, gruppen_entitaeten)
         async_add_entities(gruppen_entitaeten)
     for subentry_id, koordinator in entry.runtime_data.items():
-        entitaeten = [AutomatikSchalter(koordinator), TestbetriebSchalter(koordinator)]
+        entitaeten = [AutomatikSchalter(koordinator), ProbebetriebSchalter(koordinator)]
         entitaeten += [ModusSchalter(koordinator, m.id, m.name) for m in koordinator.rollladen.modi if m.aktiv]
         if koordinator.hat_hitze:
             entitaeten.append(HitzeAussetzenSchalter(koordinator))
@@ -263,8 +263,8 @@ class AutomatikSchalter(RollladenEntitaet, SwitchEntity):
         self.async_write_ha_state()
 
 
-class TestbetriebSchalter(RollladenEntitaet, SwitchEntity):
-    """Testbetrieb: berechnen und anzeigen, aber nicht fahren."""
+class ProbebetriebSchalter(RollladenEntitaet, SwitchEntity):
+    """Probebetrieb: berechnen und anzeigen, aber nicht fahren."""
 
     _attr_icon = "mdi:test-tube"
 

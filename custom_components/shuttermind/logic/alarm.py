@@ -2,7 +2,7 @@
 
 Die Eingänge stehen in den Einstellungen für alle Rollläden (``alarme``, Reihenfolge = Vorrang: der oberste
 aktive Alarm gilt). Jeder Eingang betrifft alle oder bestimmte Rollläden und legt fest, ob er die Grenzen eines
-Begrenzers („Darf nicht unter X % zufahren“ / „Darf nicht über X % auffahren“) und die Fenster-Einstellung
+Grenze/Sperre („Darf nicht unter X % zufahren“ / „Darf nicht über X % auffahren“) und die Fenster-Einstellung
 (Reiter „Fenster“: Feste Position oder Mindestposition bei offenem Fenster) überstimmt. Alle Modi und die
 Handbedienung überstimmt ein Alarm immer.
 Ausnahme Markise: Sie fährt bei jedem Alarm, der für sie gilt, ein (0 %), solange eine andere Position nicht
@@ -31,8 +31,8 @@ class AlarmEingang:
     zustand: str = "on"  # der Alarm gilt, solange die Entität in diesem Zustand ist
     position: int = 100  # 0 = ganz zu, 100 = ganz auf
     rollladen: list[str] = field(default_factory=list)  # Rollladen-IDs; leer = alle
-    ueberstimmt_min: bool = False  # überstimmt „Darf nicht unter X % zufahren“ des Begrenzers
-    ueberstimmt_max: bool = False  # überstimmt „Darf nicht über X % auffahren“ des Begrenzers
+    ueberstimmt_min: bool = False  # überstimmt „Darf nicht unter X % zufahren“ der Grenze/Sperre
+    ueberstimmt_max: bool = False  # überstimmt „Darf nicht über X % auffahren“ der Grenze/Sperre
     ueberstimmt_fenster: bool = True  # überstimmt die Fenster-Einstellung (offenes Fenster ändert den Alarm nicht)
     markise_bestaetigt: int | None = None  # bestätigt: Markisen fahren auf diese Position statt einzufahren
     lamellen: int | None = None  # für Jalousien; None = Einstellung des Geräts

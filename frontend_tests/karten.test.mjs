@@ -37,7 +37,7 @@ function rollladenStates(id = "buero", name = "Büro OG", optionen = {}) {
   const eintraege = [
     z(`sensor.${id}_status`, "0 %: Zeit: Zufahren seit 27.11. 20:00", a("status", { friendly_name: `${name} Status` })),
     z(`switch.${id}_automatik`, "on", a("automatik", { friendly_name: `${name} Automatik` })),
-    z(`switch.${id}_testbetrieb`, "off", a("testbetrieb", { friendly_name: `${name} Testbetrieb` })),
+    z(`switch.${id}_testbetrieb`, "off", a("testbetrieb", { friendly_name: `${name} Probebetrieb` })),
     z(`switch.${id}_modus_zeit`, "on", a("modus_zeit", { shuttermind_modus: "zeit", friendly_name: `${name} Zeit` })),
     z(`switch.${id}_modus_schlummer`, "off", a("modus_schlummer", { shuttermind_modus: "schlummer", friendly_name: `${name} Schlummermodus` })),
     z(`sensor.${id}_fensterzustand`, "geschlossen", a("fensterzustand")),
@@ -126,7 +126,7 @@ test("Karte zeigt Name, Zustand, Statustext, Nächste Änderung, Fenster und Kac
   assert.match(t, /Zufahren seit 27\.11\. 20:00/);
   assert.match(t, /Nächste Änderung:.*Zufahren \(Zeit\)/);
   assert.match(t, /Fenster: geschlossen/);
-  for (const name of ["Automatik", "Testbetrieb", "Zeit", "Schlummermodus", "Zurücksetzen"]) assert.match(t, new RegExp(name));
+  for (const name of ["Automatik", "Probebetrieb", "Zeit", "Schlummermodus", "Zurücksetzen"]) assert.match(t, new RegExp(name));
   assert.equal(root(el).querySelectorAll(".kachel").length, 5);
 });
 
@@ -420,7 +420,7 @@ test("Admin-Karte: schmal umbrechbare Liste, Schalter tragen ihre Beschriftung",
   assert.ok(el.shadowRoot.querySelector(".tabelle.liste table"));
   const titel = (id) => el.shadowRoot.querySelector(`button[data-entity="${id}"]`).getAttribute("data-titel");
   assert.equal(titel("switch.buero_automatik"), "Automatik");
-  assert.equal(titel("switch.buero_testbetrieb"), "Testbetrieb");
+  assert.equal(titel("switch.buero_testbetrieb"), "Probebetrieb");
 });
 
 function ShuttermindAdminDefault() {
@@ -434,7 +434,7 @@ test("Admin-Karte: Filter, Spalten und Sichtbarkeit", () => {
   assert.match(text(nurKueche), /Küche EG/);
   const schlank = karte({ liste_automatik: true, liste_testbetrieb: false, liste_reset: false, liste_status: false }, hass, "shuttermind-admin-karte");
   assert.match(text(schlank), /Automatik/);
-  assert.doesNotMatch(text(schlank), /Testbetrieb|Zurücksetzen/);
+  assert.doesNotMatch(text(schlank), /Probebetrieb|Zurücksetzen/);
   const nichts = karte({ ...ShuttermindAdminDefault(), hauptschalter_anzeigen: false, reset_alle_anzeigen: false, liste_anzeigen: false }, hass, "shuttermind-admin-karte");
   assert.match(text(nichts), /Alle Bereiche sind für dich ausgeblendet/);
   const ohneListe = karte({ ...ShuttermindAdminDefault(), liste_anzeigen: false }, hass, "shuttermind-admin-karte");
@@ -636,7 +636,7 @@ test("Sperre: Hinweis mit Richtung und ausfallender Fahrt, verschwindet nach dem
   assert.doesNotMatch(text(el), /gesperrt/i);
 });
 
-test("Ausgefallener Begrenzer-Sensor: Warnung auf der Karte, verschwindet wieder", () => {
+test("Ausgefallener Grenze/Sperre-Sensor: Warnung auf der Karte, verschwindet wieder", () => {
   const states = rollladenStates("buero", "Büro OG", {});
   const status = states.find((x) => x[1].attributes.shuttermind_rolle === "status")[1];
   Object.assign(status.attributes, { warnungen: ["Katzenschutz wirkt nicht: „Balkon“ ist nicht verfügbar"] });
@@ -1271,7 +1271,7 @@ test("Sprache: Deutsch für „de…“ und ohne Angabe, sonst Englisch", () => 
   assert.equal(spracheVon({ locale: { language: "en-GB" }, language: "de" }), "en", "Einstellung des Benutzers gilt");
 });
 
-const DEUTSCH = /[äöüÄÖÜß]|\b(der|die|das|und|nicht|Rollladen|Ein|Aus|Uhr|bis|seit|Fahrt|Gruppe|Modus|Modi|Schlummer\w*|Automatik|Testbetrieb|Wetterschutz|Aufheben|Sperre|Pause beenden|Alle)\b/;
+const DEUTSCH = /[äöüÄÖÜß]|\b(der|die|das|und|nicht|Rollladen|Ein|Aus|Uhr|bis|seit|Fahrt|Gruppe|Modus|Modi|Schlummer\w*|Automatik|Probebetrieb|Wetterschutz|Aufheben|Sperre|Pause beenden|Alle)\b/;
 
 /** Alles, was man lesen kann: Text und Hinweise (title, aria-label, Rückfragen). */
 const lesbar = (el) => {

@@ -1,4 +1,4 @@
-"""Sperre (Begrenzer-Art): Alarm, Wetterschutz, Fenster, Nachversuche, Handbedienung."""
+"""Sperre (Grenze/Sperre-Art): Alarm, Wetterschutz, Fenster, Nachversuche, Handbedienung."""
 from datetime import timedelta
 
 import pytest
@@ -87,7 +87,7 @@ async def test_nachversuch_entfaellt_bei_sperre_und_ziel_wird_spaeter_nachgeholt
     daten["modi"].append(sperre)
     hass.states.async_set("binary_sensor.frost", "off")
     await test_betrieb._einrichten(
-        hass, freezer, daten, options={"verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0})
+        hass, freezer, daten, options={"verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0})
     oeffnen = async_mock_service(hass, "cover", "open_cover")
     fehler = []
     hass.bus.async_listen(f"{DOMAIN}_cover_failed", fehler.append)
@@ -195,7 +195,7 @@ async def test_nachversuche_beachten_sperr_entity_und_hauptschalter(hass, freeze
     hass.states.async_set("sensor.aussen", "-2" if frost else "10")
     daten = test_betrieb._daten(sperr_entity="input_boolean.putzen")
     eintrag = await test_betrieb._einrichten(hass, freezer, daten, options={
-        "verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
         "aussentemperatur_entity": "sensor.aussen", "frost_pause_min": 30, "frost_versuche": 2})
     befehle = async_mock_service(hass, "cover", "open_cover")
     await test_betrieb._testbetrieb_aus(hass)
@@ -251,7 +251,7 @@ async def test_keine_falsche_ankuendigung_bei_nie_auffahren(hass, freezer, hitze
 async def test_alarm_nachversuch_auch_bei_hauptschalter_aus(hass, freezer):
     hass.states.async_set("binary_sensor.rauch", "off")
     eintrag = await test_betrieb._einrichten(hass, freezer, options={
-        "verifikation_s": 10, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
+        "verifikation_s": 10, "stopp_probe_prozent": 0, "verifikation_versuche": 2, "mindestabstand_global_s": 0,
         "alarme": [{"id": "rauch", "name": "Rauch", "entity_id": "binary_sensor.rauch", "position": 100}]})
     befehle = async_mock_service(hass, "cover", "open_cover")
     await test_betrieb._testbetrieb_aus(hass)

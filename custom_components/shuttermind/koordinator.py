@@ -1,7 +1,7 @@
 """Koordinator: verbindet Home Assistant mit der Fachlogik fuer EINEN Rollladen.
 
 Ablauf: Aenderung eines beobachteten Entities (oder 5-Minuten-Takt) -> Neuberechnung
-(gebuendelt) -> Arbiter -> Fahrplan -> Cover-Dienst (ausser im Testbetrieb).
+(gebuendelt) -> Arbiter -> Fahrplan -> Cover-Dienst (ausser im Probebetrieb).
 """
 from __future__ import annotations
 
@@ -112,6 +112,7 @@ from .logic.sonderzeitraum import (
 from .logic.sonne import ereignis_zeiten, sonnenstand
 from .logic.sprache import ereignis_wort, tr
 from .logic.spruenge import Sprungwaechter, aufbewahren, im_zeitraum
+from .logic.stopp_probe import plane_probe, urteil_stopp
 from .logic.symbole import SYMBOLE
 from .logic.tagesart import tagesart
 from .logic.wetterschutz import NAMEN as WETTER_NAMEN
@@ -225,10 +226,10 @@ class RollladenKoordinator:
             m.id: WetterZustand() for m in self.rollladen.modi if m.aktiv and m.typ == "wetterschutz"
         }
         self.sonder_im_zeitraum: dict[str, bool] = {}  # Sonderzeitraum-Modus -> gilt heute?
-        # Welche Begrenzer gerade wirken (und beim letzten Mal wirkten): Endet einer, wird der Latch neu bewertet
+        # Welche Grenze/Sperre gerade wirken (und beim letzten Mal wirkten): Endet einer, wird der Latch neu bewertet
         self._begrenzer_wirkt: set[str] = set()
         self._begrenzer_wirkte: set[str] = set()
-        # fuer die Wandtaster: Name des Begrenzers, der sie sperrt, und kleinste wirkende Hoechstposition
+        # fuer die Wandtaster: Name der Grenze/Sperre, die sie sperrt, und kleinste wirkende Hoechstposition
         self._taster_gesperrt_durch: str | None = None
         self._begrenzer_max: int | None = None
         self._taster_min: int | None = None  # Grenzen, die auch die Wandtaster einhalten
@@ -289,7 +290,8 @@ class RollladenKoordinator:
         self._eigene_um: datetime | None = None  # letzter eigener Fahrbefehl
         self._eigene_richtung: str | None = None  # „opening“/„closing“, wie das Cover unsere Fahrt meldet
         self._nachlauf_bis: datetime | None = None  # Nachmeldungen direkt nach dem Fahrtende
-        self._staffel_wartet: int | None = None  # Ziel (Cover-Sicht), dessen Befehl auf die Staffelung wartet
+        self._staffel_wartet: int | None = None  # Ziel (Cover-Sicht), dessen Befehl auf das versetzte Fahren wartet
+        self._staffel_gemeldet: tuple[int, datetime] | None = None  # zuletzt protokollierte Wartezeit
         self._trotzdem_senden = False  # das Cover meldete das Ziel schon vor dem Befehl: trotzdem schicken
         self._aufschub_gemeldet: datetime | None = None  # Mindestabstand: je Aufschub nur ein Protokolleintrag
         # Handbedienung: Mindestabstand (verzoegern, letzter gewinnt) und Spielschutz
@@ -314,7 +316,7 @@ class RollladenKoordinator:
         # Fahrzeit-Messung: laufender Ablauf, sein Timer und das letzte Ergebnis (bleibt gespeichert)
         self._gestoppt = False
         self._messung_timer: CALLBACK_TYPE | None = None
-        # Antriebstest: laufender Ablauf und das letzte Ergebnis (bleibt gespeichert); das andere Cover vorher
+        # Messfahrt: laufender Ablauf und das letzte Ergebnis (bleibt gespeichert); das andere Cover vorher
         self.antriebstest: Antriebstest | None = None
         self.antriebstest_letzter: dict[str, Any] | None = None
         self._fremd_vorher: tuple[str, str, Any, int] | None = None
@@ -324,6 +326,8 @@ class RollladenKoordinator:
         self._befehl_um: datetime | None = None  # letzter Befehl ans Cover (eigener oder fremder, auch Stopp)
         # Blockaden: Fahrten, die ihr Ziel nicht erreicht haben, mit Außentemperatur (bleiben gespeichert)
         self._blockaden: list[dict[str, Any]] = []
+        self._stopp_probe: dict[str, Any] | None = None  # laufende Probe-Fahrt nach einem Stopp vor dem Ziel
+        self._probe_fuer: Fahrbefehl | None = None  # für diesen Befehl lief die Probe schon (nur einmal je Befehl)
         # Protokoll: die letzten Ereignisse dieses Rollladens (Panel, Reiter „Testen“; bleibt gespeichert)
         self.protokoll: deque[dict[str, str]] = deque(maxlen=PROTOKOLL_MAX)
         self.protokoll_anzahl = 0
@@ -475,12 +479,12 @@ class RollladenKoordinator:
     async def async_stop(self) -> None:
         if self.antriebstest_laeuft:
             # Neustart oder Neuladen (z. B. Speichern): Rollladen anhalten, das andere Cover zurückfahren, vermerken
-            self._protokoll(tr("Antriebstest abgebrochen: Shuttermind wird beendet oder neu geladen"))
+            self._protokoll(tr("Messfahrt abgebrochen: Shuttermind wird beendet oder neu geladen"))
             try:
                 await self._test_ausfuehren(self.antriebstest.abbrechen(
                     tr("Abgebrochen: Home Assistant wurde neu gestartet oder Shuttermind neu geladen.")))
             except Exception as err:  # noqa: BLE001 - das Beenden darf daran nicht scheitern
-                _LOGGER.warning("Antriebstest ließ sich beim Beenden nicht sauber abbrechen: %s", err)
+                _LOGGER.warning("Messfahrt ließ sich beim Beenden nicht sauber abbrechen: %s", err)
         self._gestoppt = True  # ein schon angelaufener Timer darf nicht mehr rechnen oder neue Timer anlegen
         for entfernen in self._entfernen:
             entfernen()
@@ -542,7 +546,7 @@ class RollladenKoordinator:
     async def async_setze_testbetrieb(self, an: bool) -> None:
         if not an and self.testbetrieb and (offen := self.rollladen.fahrverhalten_offen()):
             raise ServiceValidationError(
-                tr("Der Testbetrieb bleibt an, solange das Fahrverhalten offen ist ({join}). Bitte im Panel unter „Testen“ den Antriebstest durchführen und die Vorschläge übernehmen.", join=', '.join(offen))
+                tr("Der Probebetrieb bleibt an, solange die Antriebswerte offen sind ({join}). Bitte im Panel unter „Testen“ die Messfahrt durchführen und die Vorschläge übernehmen.", join=', '.join(offen))
             )
         self.testbetrieb = an
         await self._speichern()
@@ -694,7 +698,7 @@ class RollladenKoordinator:
         self._eigene_fahrt_bis = dt_util.utcnow() + timedelta(seconds=self._eigene_fahrt_dauer_s(ziel))
 
     def _passt_zum_wartenden_befehl(self, alt, neu) -> bool:
-        """Meldet das Cover genau das, wohin Shuttermind es gerade schicken will (wartet nur auf die Staffelung)?"""
+        """Meldet das Cover genau das, wohin Shuttermind es gerade schicken will (wartet nur auf das versetzte Fahren)?"""
         ziel = self._staffel_wartet
         if ziel is None or alt is None or neu is None:
             return False
@@ -1167,7 +1171,7 @@ class RollladenKoordinator:
             ):
                 self._verwerfe_wartenden()
                 self._aus_gruppenfahrt()
-                self._protokoll(tr("%s ohne Wirkung: Grenze bei %s %% (Fenster oder Begrenzer)"), taste, ziel)
+                self._protokoll(tr("%s ohne Wirkung: Grenze bei %s %% (Fenster oder Grenze/Sperre)"), taste, ziel)
             else:
                 await self._taster_fahre(ziel, taste, zusatz, pause)
         if zaehlen:
@@ -1191,7 +1195,7 @@ class RollladenKoordinator:
             self._taster_befehle += 1
         if self.testbetrieb:  # nichts senden, die Wirkung auf Pause und Latch bleibt
             self._aus_gruppenfahrt()
-            self._protokoll(tr("Testbetrieb: würde %s senden"), dienst)
+            self._protokoll(tr("Probebetrieb: würde %s senden"), dienst)
             if pause:
                 self._handbedienung("wandschalter", zusatz, oeffnet=self._ist_oeffnen(ziel))
             return
@@ -1200,7 +1204,7 @@ class RollladenKoordinator:
         )
 
     def _verwerfe_automatikfahrt(self) -> None:
-        """Eine Fahrt der Automatik, die noch wartet (Mindestabstand, Staffelung), verfällt: Die Hand hatte das
+        """Eine Fahrt der Automatik, die noch wartet (Mindestabstand, versetztes Fahren), verfällt: Die Hand hatte das
         letzte Wort. Die Automatik fährt erst wieder, wenn sich ihr Ziel ändert."""
         if self.entscheidung is None or self.entscheidung.position is None:
             return
@@ -1216,10 +1220,10 @@ class RollladenKoordinator:
             steuerung.entferne(self)
 
     async def _messung_abbrechen(self, ausloeser: str, stoppen: bool = True) -> None:
-        """Jede Handbedienung bricht den Antriebstest ab (wie „Abbrechen“); erst die nächste wirkt normal."""
+        """Jede Handbedienung bricht die Messfahrt ab (wie „Abbrechen“); erst die nächste wirkt normal."""
         if not self.antriebstest_laeuft:
             return
-        self._protokoll(tr("%s: Antriebstest wird abgebrochen"), ausloeser)
+        self._protokoll(tr("%s: Messfahrt wird abgebrochen"), ausloeser)
         aktionen = self.antriebstest.abbrechen(tr("Abgebrochen: {ausloeser}.", ausloeser=ausloeser))
         await self._test_ausfuehren([a for a in aktionen if stoppen or a.wert != "stop_cover"])
 
@@ -1232,6 +1236,7 @@ class RollladenKoordinator:
             self._verifikation()
             self._verifikation = None
         self._letzter_befehl_obj = None
+        self._stopp_probe = None
         self._pruefung_um = None
         self._lamellen_pruefung = None
 
@@ -1461,7 +1466,7 @@ class RollladenKoordinator:
     async def async_reset(self) -> None:
         """Admin-Reset: vergisst alles Gemerkte dieses Rollladens und bewertet sofort neu.
 
-        Schalter (Automatik, Testbetrieb, Modi) und Einstellungen bleiben erhalten.
+        Schalter (Automatik, Probebetrieb, Modi) und Einstellungen bleiben erhalten.
         """
         self.manuell_bis = None
         self.manuell_grund = ""
@@ -1810,7 +1815,7 @@ class RollladenKoordinator:
         """Hält ein Modus oberhalb von „Manuell“ gerade eine feste Position, bliebe ein Handbefehl wirkungslos:
         Die Automatik führe sofort zurück. Dann wird gar nicht erst gefahren (Rückgabe: Begründung).
 
-        Ausgenommen: Alarm, Fenster, gesperrte Automatik (Hauptschalter, Sperr-Entität), Testbetrieb und ein
+        Ausgenommen: Alarm, Fenster, gesperrte Automatik (Hauptschalter, Sperr-Entität), Probebetrieb und ein
         Schlummermodus, dessen Latch die Hand aufheben darf.
         """
         e, manuell = self.entscheidung, self._manuell_modus()
@@ -2055,14 +2060,14 @@ class RollladenKoordinator:
         await self._speichern()
 
     def _schlummer_neubewerten(self, jetzt: datetime) -> bool:
-        """Wird der Schlummermodus wieder Gewinner oder endet ein Begrenzer, haelt der Latch nur bei gueltigem Ausloeser.
+        """Wird der Schlummermodus wieder Gewinner oder endet eine Grenze/Sperre, haelt der Latch nur bei gueltigem Ausloeser.
 
         Gibt ``True`` zurueck, wenn ein Latch verworfen wurde (dann muss neu entschieden werden).
         """
         gewinner = self.entscheidung.gewinner if self.entscheidung else None
         verworfen = False
         beendet: set[str] = set()
-        # In der Startphase sind Sensoren oft noch nicht da: das ist kein Ende eines Begrenzers
+        # In der Startphase sind Sensoren oft noch nicht da: das ist kein Ende einer Grenze/Sperre
         if not self._in_startphase(jetzt):
             beendet = self._begrenzer_wirkte - self._begrenzer_wirkt
             self._begrenzer_wirkte = set(self._begrenzer_wirkt)
@@ -2116,7 +2121,7 @@ class RollladenKoordinator:
     async def async_test_modus(self, modus_id: str | None, position: int | None = None) -> None:
         """Haelt einen Modus ``TEST_DAUER_MIN`` Minuten als Gewinner fest (``None`` beendet den Test).
 
-        Der Modus gilt als aktiv, auch wenn seine Zeit/Bedingung nicht passt; Fenster-Verhalten, Begrenzer
+        Der Modus gilt als aktiv, auch wenn seine Zeit/Bedingung nicht passt; Fenster-Verhalten, Grenze/Sperre
         und Sperren wirken weiter. ``position`` ueberschreibt seine Position (sonst die des Modus).
         """
         if modus_id is None:
@@ -2567,14 +2572,14 @@ class RollladenKoordinator:
         assert self.entscheidung is not None
         self.sperre_blockiert = None
         self.sperre_art = None
-        wartete, self._staffel_wartet = self._staffel_wartet, None
+        self._staffel_wartet = None
         # Startphase: nach HA-Start kurz warten, bis Sensoren da sind
         if self._in_startphase(jetzt):
             self.fahrplan = None
             self._plane_nachlauf(self._fahrt_frei_ab)
             return
         if self.messung_laeuft:
-            self.fahrplan = Fahrplan(None, tr("Antriebstest läuft"))
+            self.fahrplan = Fahrplan(None, tr("Messfahrt läuft"))
             return
         grund_gesperrt = self._sperrgrund()
         if grund_gesperrt and not self.entscheidung.gesperrt:
@@ -2620,15 +2625,18 @@ class RollladenKoordinator:
         if not (self.testbetrieb or self.entscheidung.gesperrt or wetter):  # Alarm und Wetterschutz warten nie
             spaeter = self.zentrale.staffel.warte_bis(self.subentry.subentry_id, self.zentrale.gruppen, jetzt)
             if spaeter is not None:
-                self.fahrplan = Fahrplan(None, tr("wartet auf die Staffelung der Gruppe"))
+                self.fahrplan = Fahrplan(None, tr("wartet auf das versetzte Fahren der Gruppe"))
                 self._staffel_wartet = befehl.ziel
-                if wartete != befehl.ziel:
-                    self._protokoll(tr("%s aufgeschoben: wartet auf die Staffelung der Gruppe bis %s"),
+                # erst melden, wenn der eigene Zeitpunkt feststeht (während der Sammelrunde gilt er für alle)
+                if (self.zentrale.staffel.hat_platz(self.subentry.subentry_id)
+                        and self._staffel_gemeldet != (befehl.ziel, spaeter)):
+                    self._staffel_gemeldet = (befehl.ziel, spaeter)
+                    self._protokoll(tr("%s aufgeschoben: wartet auf das versetzte Fahren der Gruppe bis %s"),
                                     befehl.dienst, self._uhrzeit(spaeter))
                 self._plane_nachlauf(spaeter)
                 return
         if self.testbetrieb:
-            _LOGGER.debug("%s: Testbetrieb, würde fahren: %s", self.rollladen.name, befehl)
+            _LOGGER.debug("%s: Probebetrieb, würde fahren: %s", self.rollladen.name, befehl)
             return
         self._trotzdem_senden = False
         self._markiere_eigene_fahrt(befehl.ziel)
@@ -2667,7 +2675,7 @@ class RollladenKoordinator:
         if not self.hat_lamellen:
             raise ServiceValidationError(tr("Der Antrieb bietet keine Lamellen-Verstellung an"))
         if self.messung_laeuft:
-            raise ServiceValidationError(tr("Antriebstest läuft"))
+            raise ServiceValidationError(tr("Messfahrt läuft"))
         if (vorrang := self._vorrang_vor_hand()) is not None:
             raise ServiceValidationError(self.anzeige(vorrang))
         jetzt = dt_util.utcnow()
@@ -2740,7 +2748,7 @@ class RollladenKoordinator:
             return
         self.lamellen_hinweis = None
         if self.testbetrieb:
-            _LOGGER.debug("%s: Testbetrieb, würde Lamellen auf %s %% stellen", self.rollladen.name, ziel)
+            _LOGGER.debug("%s: Probebetrieb, würde Lamellen auf %s %% stellen", self.rollladen.name, ziel)
             return
         # Manche Antriebe melden beim Verstellen „öffnet/schließt“: das ist unsere Fahrt, keine Handbedienung
         bis = jetzt + timedelta(seconds=15 + self._meldeverzoegerung_s())
@@ -2887,6 +2895,8 @@ class RollladenKoordinator:
         daten: dict[str, Any] = {"entity_id": self.rollladen.cover.entity_id}
         if befehl.dienst == "set_position":
             daten["position"] = befehl.position
+        if self._stopp_probe is not None and befehl is not self._stopp_probe.get("probe_befehl"):
+            self._stopp_probe = None  # ein anderer Befehl (z. B. neues Ziel der Automatik) macht die Probe hinfällig
         self._letzter_befehl_obj = befehl
         self._zaehle_fahrt(befehl.ziel)
         self._starte_simulation(dienste[befehl.dienst], daten)
@@ -2915,13 +2925,13 @@ class RollladenKoordinator:
 
     @property
     def messung_laeuft(self) -> bool:
-        """Antriebstest (auch „Nur Fahrzeiten“): solange fährt die Automatik nicht, Bedienung bricht ab."""
+        """Messfahrt (auch „Nur Fahrzeiten“): solange fährt die Automatik nicht, Bedienung bricht ab."""
         return self.antriebstest_laeuft
 
     async def _fahrzeit_zuruecksetzen(self) -> None:
         """Löscht Fahrzeit auf/zu (ohne Fahrstatus wird dieser wieder offen)."""
         if self.messung_laeuft:
-            raise ServiceValidationError(tr("Der Antriebstest läuft noch – erst abbrechen."))
+            raise ServiceValidationError(tr("Die Messfahrt läuft noch – erst abbrechen."))
         self._protokoll(tr("Fahrzeiten zurückgesetzt"))
         daten = dict(self.subentry.data)
         cover = dict(daten.get("cover") or {})
@@ -2938,14 +2948,14 @@ class RollladenKoordinator:
         if self.antriebstest_laeuft:
             await self._test_ausfuehren(self.antriebstest.zeit(dt_util.utcnow()))
 
-    # --- Antriebstest ------------------------------------------------------------------------
+    # --- Messfahrt ------------------------------------------------------------------------
 
     async def async_antriebstest(
         self, aktion: str, fremd: str | None = None, hand: bool = False, keine_bedienung: bool = False,
         umfang: str = "komplett", durchlaeufe: int | None = None, pause_s: float | None = None,
         stoppuhr: bool = False,
     ) -> None:
-        """Startet den Antriebstest, meldet „fertig“/„überspringen“ beim Schritt „von Hand“, „angekommen“
+        """Startet die Messfahrt, meldet „fertig“/„überspringen“ beim Schritt „von Hand“, „angekommen“
         (Stoppuhr), bricht ab oder leert die Fahrzeiten („fahrzeiten_leeren“)."""
         jetzt = dt_util.utcnow()
         if aktion == "fahrzeiten_leeren":
@@ -2984,7 +2994,7 @@ class RollladenKoordinator:
                 pause_s=min(900.0, max(30.0, float(pause_s if pause_s is not None else STANDARD_PAUSE_S))),
                 stoppuhr=bool(stoppuhr) and umfang == "fahrzeit",
             )
-            self._protokoll(tr("Antriebstest gestartet (%s)%s"), umfang, tr(", anderes Cover: {fremd}", fremd=fremd) if fremd else "")
+            self._protokoll(tr("Messfahrt gestartet (%s)%s"), umfang, tr(", anderes Cover: {fremd}", fremd=fremd) if fremd else "")
             await self._test_ausfuehren(self.antriebstest.starten(jetzt, zustand.state, position))
         elif self.antriebstest_laeuft:
             if aktion in ("fertig", "ueberspringen"):
@@ -3060,7 +3070,7 @@ class RollladenKoordinator:
             # für den anderen Rollladen ist das eine eigene Fahrt, keine Handbedienung
             anderer._markiere_eigene_fahrt(ziel)
             anderer._zaehle_fahrt(ziel)
-        self._protokoll(tr("Antriebstest: anderes Cover %s: %s"), test.fremd, dienst)
+        self._protokoll(tr("Messfahrt: anderes Cover %s: %s"), test.fremd, dienst)
         await self.zentrale.fahrdienst.sende(dienst, {"entity_id": test.fremd, **daten})
 
     async def _antriebstest_ende(self) -> None:
@@ -3074,7 +3084,7 @@ class RollladenKoordinator:
         await self._speichern()
         self._melde_entitaeten()
         self.anfordern()
-        self._protokoll(tr("Antriebstest beendet: %s"), t.text)
+        self._protokoll(tr("Messfahrt beendet: %s"), t.text)
 
     def antriebstest_anzeige(self) -> dict[str, Any]:
         """Zustand für Sensor und Panel: laufender Test, sonst der letzte."""
@@ -3083,7 +3093,7 @@ class RollladenKoordinator:
         if t is not None and (t.laeuft or self.antriebstest_letzter is None):
             return {**t.anzeige(), "blockaden": blockaden}
         if self.antriebstest_letzter is None:
-            return {"status": "bereit", "text": tr("Noch kein Antriebstest."), "wartet_auf_hand": False, "blockaden": blockaden}
+            return {"status": "bereit", "text": tr("Noch keine Messfahrt."), "wartet_auf_hand": False, "blockaden": blockaden}
         return {**self.antriebstest_letzter, "wartet_auf_hand": False, "blockaden": blockaden}
 
     # --- Positionssprünge ohne Befehl ----------------------------------------------------------
@@ -3170,11 +3180,14 @@ class RollladenKoordinator:
 
     def _kontrolle_zu_dict(self) -> dict[str, Any] | None:
         befehl, um = self._letzter_befehl_obj, self._pruefung_um
+        if self._stopp_probe is not None:
+            befehl = self._stopp_probe["befehl"]  # nach dem Neuladen gilt wieder der ursprüngliche Befehl
         if befehl is None or um is None:
             return None
         return {
             "dienst": befehl.dienst, "position": befehl.position, "ziel": befehl.ziel, "um": um.isoformat(),
             "frost": self._pruefung_frost, "versuche": self._versuche, "frost_runde": self._frost_runde,
+            "probe": befehl is self._probe_fuer or self._stopp_probe is not None,  # nur einmal je Befehl, auch nach dem Neuladen
         }
 
     def _lade_kontrolle(self, daten: dict[str, Any] | None) -> None:
@@ -3188,6 +3201,7 @@ class RollladenKoordinator:
         except (KeyError, TypeError, ValueError):
             return
         self._letzter_befehl_obj = befehl
+        self._probe_fuer = befehl if daten.get("probe") else None
         self._versuche, self._frost_runde = versuche, frost_runde
         # nach einem Neustart erst prüfen, wenn Cover und Sensoren wieder da sind
         # (dann auch erst, nachdem die Automatik nach der Startphase neu entschieden hat)
@@ -3224,6 +3238,7 @@ class RollladenKoordinator:
         self._verifikation = self._pruefung_um = None
         befehl = self._letzter_befehl_obj
         if befehl is None or self.testbetrieb:
+            self._stopp_probe = None
             return
         if self.manuell_bis is not None and self.manuell_bis > dt_util.utcnow() and not self._wetter_zwingend():
             return  # manuelle Pause: nicht gegen die Handbedienung arbeiten
@@ -3235,6 +3250,10 @@ class RollladenKoordinator:
         if zustand is not None and zustand.state in ("opening", "closing"):
             self._warte_auf_pruefung(30)  # faehrt noch
             return
+        if self._stopp_probe is not None and befehl is self._stopp_probe["probe_befehl"]:
+            befehl = await self._werte_probe_aus(position)
+            if befehl is None:
+                return
         if abs(position - befehl.ziel) <= 5:
             return  # erreicht
         if await self._kontrolle_ueberholt(befehl) or self._wiederholung_gesperrt(befehl):
@@ -3245,18 +3264,23 @@ class RollladenKoordinator:
             return
         temp = self._aussen_temp()
         frost = temp is not None and temp <= self.zentrale.frost_grenze
+        if await self._starte_probe(befehl, position):  # auch bei Frost: erst wenn die Probe nicht weiterkommt, gilt der Frostfall
+            return
         bei = tr(" bei {temp} °C", temp=f"{temp:g}").replace(".", ",") if temp is not None else ""
         festgefroren_gemeldet = False
         if self._versuche == 0 and self._frost_runde == 0:
             self._merke_blockade(befehl.ziel, position, temp, frost)
             if frost:
                 # nicht gegen einen festgefrorenen Rollladen anfahren: Hinweis, verzögerte Versuche zum Antauen
+                nicht_hand = befehl is self._probe_fuer  # die Probe lief: von Hand war es nicht
                 self._protokoll(
-                    tr("Blockade%s: Position %s %% statt %s %% - vermutlich festgefroren"),
+                    tr("Blockade%s: Position %s %% statt %s %% - Frost oder Hindernis") if nicht_hand
+                    else tr("Blockade%s: Position %s %% statt %s %% - Frost, Hindernis oder von Hand angehalten"),
                     bei, position, befehl.ziel, stufe=logging.WARNING,
                 )
                 self._melde("fahrt",
-                    tr("vermutlich festgefroren: sollte auf {ziel} %, steht auf {position} %{bei}", ziel=befehl.ziel, position=position, bei=bei),
+                    tr("vermutlich festgefroren oder blockiert: sollte auf {ziel} %, steht auf {position} %{bei}", ziel=befehl.ziel, position=position, bei=bei) if nicht_hand
+                    else tr("gestoppt (Frost, Hindernis oder von Hand angehalten): sollte auf {ziel} %, steht auf {position} %{bei}", ziel=befehl.ziel, position=position, bei=bei),
                 )
                 festgefroren_gemeldet = True
             else:
@@ -3310,6 +3334,71 @@ class RollladenKoordinator:
         await self._speichern()
         # Es wird nicht erneut versucht (auch nicht beim naechsten Durchlauf): erst ein neues Ziel faehrt wieder
 
+    async def _starte_probe(self, befehl: Fahrbefehl, position: int) -> bool:
+        """Stopp vor dem Ziel bei einem Antrieb mit Bedienung am Antrieb: kurze Probe-Fahrt, ob er nur angehalten wurde."""
+        if (
+            self._stopp_probe is not None or befehl is self._probe_fuer or self._versuche or self._frost_runde
+            or self.rollladen.cover.handbedienung == "befehle" or not self._hat_position()
+            or (self.entscheidung is not None and self.entscheidung.gesperrt) or self._wetter_zwingend()
+        ):
+            return False  # Alarm und Wetterschutz fahren nicht probeweise, sondern wiederholen wie bisher
+        probe = plane_probe(position, befehl.ziel, self.zentrale.stopp_probe_prozent)
+        if probe is None:
+            return False
+        self._probe_fuer = befehl
+        dauer = self._eigene_fahrt_dauer_s(probe)
+        probe_befehl = Fahrbefehl("set_position", probe, probe)
+        self._stopp_probe = {"befehl": befehl, "probe_befehl": probe_befehl, "stopp": position, "probe": probe,
+                             "bis": dt_util.utcnow() + timedelta(seconds=dauer)}
+        self._protokoll(tr("Stopp bei %s %% statt %s %%: Probe-Fahrt auf %s %% (von Hand angehalten oder Hindernis?)"),
+                        position, befehl.ziel, probe, stufe=logging.WARNING)
+        self._markiere_eigene_fahrt(probe)
+        await self._sende(probe_befehl)
+        self._warte_auf_pruefung(dauer)
+        await self._speichern()
+        return True
+
+    async def _werte_probe_aus(self, position: int) -> Fahrbefehl | None:
+        """Ergebnis der Probe-Fahrt. Bei Hindernis: der ursprüngliche Befehl (die Fahrtkontrolle läuft weiter), sonst ``None``."""
+        probe = self._stopp_probe
+        if probe is None:
+            return None
+        rest = (probe["bis"] - dt_util.utcnow()).total_seconds()
+        if rest > 0:
+            self._warte_auf_pruefung(rest + 1)  # die Meldung des Antriebs kann noch kommen
+            return None
+        self._stopp_probe = None
+        befehl = probe["befehl"]
+        urteil = urteil_stopp(probe["stopp"], probe["probe"], position)
+        invertiert = bool(self.rollladen.cover.invertiert)
+        oeffnet = (befehl.ziel > probe["stopp"]) != invertiert  # im Sinn des Rollladens, wie die normale Erkennung
+        if urteil == "anders":
+            self._protokoll(tr("Bewegung während der Probe-Fahrt (%s %% statt %s %%): Handbedienung, keine Rückfahrt"),
+                            position, probe["probe"], stufe=logging.WARNING)
+            self._verwerfe_fahrtkontrolle()
+            self._handbedienung("extern", oeffnet=(position > probe["stopp"]) != invertiert)
+            await self._speichern()
+            return None
+        if urteil == "hindernis":
+            self._protokoll(tr("Hindernis bei %s %%: Die Probe-Fahrt auf %s %% kam nicht weiter"), probe["stopp"], probe["probe"],
+                            stufe=logging.WARNING)
+            self._letzter_befehl_obj = befehl
+            return befehl
+        self._protokoll(tr("Von Hand angehalten bei %s %%: Der Rollladen ließ sich weiterfahren, er fährt zurück"), probe["stopp"])
+        self._verwerfe_fahrtkontrolle()  # kein Nachfahren gegen die Hand
+        self._handbedienung("extern", oeffnet=oeffnet)
+        rueck = Fahrbefehl("set_position", probe["stopp"], probe["stopp"])
+        alarm = self.entscheidung is not None and self.entscheidung.gesperrt
+        if (sperre := (None if alarm else self._sperrgrund()) or self._sperren_text(rueck)
+                or (tr("Motorschutz") if self._motorschutz_bis(rueck, dt_util.utcnow()) is not None else None)) is not None:
+            self._protokoll(tr("Rückfahrt an die Stopp-Position entfällt: %s"), sperre)
+        else:
+            self._markiere_eigene_fahrt(probe["stopp"])
+            await self._sende(rueck)
+        self._verwerfe_fahrtkontrolle()
+        await self._speichern()
+        return None
+
     def _aussen_temp(self) -> float | None:
         """Außentemperatur der Zentrale (°C), ohne gültigen Messwert None."""
         entity_id = self._zentrale().get("aussentemperatur_entity")
@@ -3358,7 +3447,7 @@ class RollladenKoordinator:
 
     @callback
     def _plane_nachlauf(self, zeitpunkt: datetime) -> None:
-        """Zu einem bestimmten Zeitpunkt noch einmal berechnen (Entprellung, Mindestabstand)."""
+        """Zu einem bestimmten Zeitpunkt noch einmal berechnen (Wartezeit gegen Doppelmeldungen, Mindestabstand)."""
         if self._gestoppt:
             return
         if self._wiederholen is not None:
@@ -3817,7 +3906,7 @@ class RollladenKoordinator:
         return tr("Gesperrt durch {wer}", wer=", ".join(f"{s.name} ({tr(s.was)})" for s in treffer))
 
     def warnungen(self) -> list[str]:
-        """Was man dem Rollladen nicht ansieht: Begrenzer ohne Sensor, Jalousie ohne Lamellen-Verstellung."""
+        """Was man dem Rollladen nicht ansieht: Grenze/Sperre ohne Sensor, Jalousie ohne Lamellen-Verstellung."""
         liste = []
         if self.lamellen_hinweis:
             liste.append(self.lamellen_hinweis)
@@ -3884,7 +3973,7 @@ class RollladenKoordinator:
     def _zaehle_bewegung_ohne_befehl(self, alt, neu, jetzt: datetime, fenster: bool = True) -> None:
         """Motorschutz: Fernbedienung oder Schalter direkt am Antrieb zählen nach der gemeldeten Strecke.
 
-        Nur bei „Handbedienung erkennen an: Rückmeldungen“ (bei „Befehlen“ können die Meldungen falsch sein) und
+        Nur bei „Auch am Antrieb selbst“ (intern „Rückmeldungen“; bei „Nur über Home Assistant“ können die Meldungen falsch sein) und
         nicht, solange die Meldungen noch zu einem gezählten Befehl gehören.
         """
         if fenster and self._gezaehlt_bis is not None and jetzt < self._gezaehlt_bis:
@@ -3940,7 +4029,7 @@ class RollladenKoordinator:
         self._taster_gesperrt_durch, self._begrenzer_max = None, None
         self._taster_min, self._taster_max = None, None
         vorrang_min: int | None = None
-        # Die Reihenfolge entscheidet: Nur Begrenzer über „Manuell“ gelten auch gegen die Hand
+        # Die Reihenfolge entscheidet: Nur Grenze/Sperre über „Manuell“ gelten auch gegen die Hand
         rang_manuell = next((i for i, m in enumerate(self.rollladen.modi) if m.aktiv and m.typ == "manuell"),
                             len(self.rollladen.modi))
         for m in self.rollladen.modi:
@@ -4041,7 +4130,7 @@ class RollladenKoordinator:
                             vorrang_min = max(int(einst.wirk_vorrang_min), vorrang_min or 0)
                         if self.automatik_an or not m.automatik_gesteuert:
                             if einst.wirk_fest is not None and ueber_hand:
-                                self._taster_gesperrt_durch = m.name or tr("Begrenzer")
+                                self._taster_gesperrt_durch = m.name or tr("Grenze/Sperre")
                             if einst.wirk_max is not None:
                                 self._begrenzer_max = min(einst.wirk_max, 100 if self._begrenzer_max is None
                                                           else self._begrenzer_max)
@@ -4052,7 +4141,7 @@ class RollladenKoordinator:
                                     self._taster_max = min(int(einst.wirk_max),
                                                            100 if self._taster_max is None else self._taster_max)
                 except Exception:
-                    _LOGGER.exception("%s: Begrenzer %s fehlerhaft", self.rollladen.name, m.id)
+                    _LOGGER.exception("%s: Grenze/Sperre %s fehlerhaft", self.rollladen.name, m.id)
                 else:
                     if gilt:
                         meldung.aktiv = True
@@ -4318,7 +4407,7 @@ class RollladenKoordinator:
             return tr("noch nicht berechnet")
         ziel = tr("keine Fahrt") if e.position is None else f"{e.position} %"
         grund = self.anzeige(e.grund)
-        zusatz = tr(" (Testbetrieb)") if self.testbetrieb else ""
+        zusatz = tr(" (Probebetrieb)") if self.testbetrieb else ""
         gesperrt = self.automatik_gesperrt_durch
         if gesperrt:
             return tr("{gesperrt} – fährt nicht automatisch (sonst {ziel}: {grund}){zusatz}", gesperrt=gesperrt, ziel=ziel, grund=grund, zusatz=zusatz)
